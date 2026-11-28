@@ -21,6 +21,11 @@ public struct PasteboardSnapshot: Equatable {
         return PasteboardSnapshot(items: items)
     }
 
+    /// Marked by a password manager as concealed (nspasteboard.org), like `ClipboardWatcher` checks.
+    public var isConcealed: Bool {
+        items.contains { $0.contains { $0.0.rawValue == "org.nspasteboard.ConcealedType" } }
+    }
+
     public func restore(to pb: NSPasteboard) {
         pb.clearContents()
         guard !items.isEmpty else { return }
@@ -30,6 +35,28 @@ public struct PasteboardSnapshot: Equatable {
             return item
         }
         pb.writeObjects(restored)
+    }
+}
+
+/// When the clipboard BOB borrowed for a paste goes back (code review SEC-05). An app reads the pasteboard
+/// when it handles Cmd+V, which can be late when it is busy; putting the old clipboard back first would
+/// paste that instead (it can be a copied password). Pure, so it is unit-testable.
+public enum PasteRestore: Equatable, Sendable {
+    case wait
+    /// Put the user's clipboard back.
+    case restore
+    /// Leave BOB's text on the clipboard: the paste was never seen and the old clipboard is concealed.
+    case keepRewrite
+
+    /// After this long without a sign that the app took the paste, give up waiting.
+    public static let limit: TimeInterval = 3
+    /// Time for the app to finish reading after the field changed.
+    public static let settle: TimeInterval = 0.1
+
+    public static func decide(fieldChangedFor: TimeInterval?, elapsed: TimeInterval, savedConcealed: Bool) -> PasteRestore {
+        if let since = fieldChangedFor { return since >= settle ? .restore : .wait }
+        guard elapsed >= limit else { return .wait }
+        return savedConcealed ? .keepRewrite : .restore
     }
 }
 
@@ -49,6 +76,8 @@ public enum SelectionIO {
     /// Longest selection BOB reads (characters); longer ones are refused by the core with a message.
     public static let maxChars = 20_000
     static let copyTimeout: TimeInterval = 0.4
+    /// How long a copy that came after `copyTimeout` is still noticed and the clipboard put back (SEC-05b).
+    static let lateCopyWatch: TimeInterval = 2
 
     // MARK: read
 
@@ -110,12 +139,38 @@ public enum SelectionIO {
                 saved.restore(to: pb)
                 completion(text)
             } else if Date() >= deadline {
-                completion(nil)  // nothing copied: the clipboard was not touched
+                completion(nil)  // nothing copied in time: the clipboard was not touched
+                watchLateCopy(saved: saved, before: before)
             } else {
                 DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(15), execute: poll)
             }
         }
         poll()
+    }
+
+    /// An app that copies after the timeout still changes the clipboard: put the user's back (code review
+    /// SEC-05b: the selection stayed on the clipboard and the user's own clipboard was lost).
+    static func watchLateCopy(saved: PasteboardSnapshot, before: Int) {
+        let pb = NSPasteboard.general
+        let until = Date().addingTimeInterval(lateCopyWatch)
+        func poll() {
+            if pb.changeCount != before {
+                ClipboardWatcher.ignoreChanges(for: 1)
+                saved.restore(to: pb)
+            } else if Date() < until {
+                DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(30), execute: poll)
+            }
+        }
+        poll()
+    }
+
+    /// Something that changes when the focused field takes a paste: its length and the selection.
+    static func fieldState() -> String? {
+        guard let element = AXReader.focusedElement() else { return nil }
+        let count = AXReader.attribute(element, kAXNumberOfCharactersAttribute) as? Int
+        let range = AXReader.range(element, kAXSelectedTextRangeAttribute)
+        if count == nil && range == nil { return nil }
+        return "\(count ?? -1):\(range.map { "\($0.location),\($0.length)" } ?? "")"
     }
 
     /// Cmd+<key>, marked as BOB's own event so the key tap ignores it.
@@ -171,11 +226,27 @@ public enum SelectionIO {
         pb.setString(text, forType: .string)
         // Clipboard managers skip transient items (nspasteboard.org), so the rewrite is not recorded there.
         pb.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType"))
+        let fieldBefore = fieldState()
         postShortcut(keyCode: KeyLayout.code(for: "v", fallback: kVK_ANSI_V))
-        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(450)) {
-            saved.restore(to: pb)
-            completion(true, "paste", nil)
+        // Put the user's clipboard back only once the app took the paste (code review SEC-05).
+        let started = Date()
+        var changedAt: Date?
+        func poll() {
+            if changedAt == nil, let now = fieldState(), let was = fieldBefore, now != was { changedAt = Date() }
+            switch PasteRestore.decide(fieldChangedFor: changedAt.map { Date().timeIntervalSince($0) },
+                                       elapsed: Date().timeIntervalSince(started),
+                                       savedConcealed: saved.isConcealed) {
+            case .wait:
+                DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(30), execute: poll)
+            case .restore:
+                ClipboardWatcher.ignoreChanges(for: 1)
+                saved.restore(to: pb)
+                completion(true, "paste", nil)
+            case .keepRewrite:
+                completion(true, "paste", nil)
+            }
         }
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(30), execute: poll)
     }
 }
 

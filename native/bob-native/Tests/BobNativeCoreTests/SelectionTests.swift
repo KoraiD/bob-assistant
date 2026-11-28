@@ -128,3 +128,25 @@ struct PasteboardSnapshotTests {
         #expect(PasteboardSnapshot.capture(pb).items.isEmpty)
     }
 }
+
+/// Code review SEC-05: the borrowed clipboard goes back only after the app took the paste.
+@Suite("PasteRestore")
+struct PasteRestoreTests {
+    @Test func waitsForTheFieldToChange() {
+        #expect(PasteRestore.decide(fieldChangedFor: nil, elapsed: 0.45, savedConcealed: false) == .wait,
+                "450 ms was the old fixed delay: a busy app may not have read it yet")
+        #expect(PasteRestore.decide(fieldChangedFor: 0.02, elapsed: 0.5, savedConcealed: false) == .wait)
+        #expect(PasteRestore.decide(fieldChangedFor: 0.1, elapsed: 0.6, savedConcealed: true) == .restore)
+    }
+    @Test func givesUpAfterTheLimitButNeverRestoresAConcealedClipboardBlindly() {
+        #expect(PasteRestore.decide(fieldChangedFor: nil, elapsed: 3, savedConcealed: false) == .restore)
+        #expect(PasteRestore.decide(fieldChangedFor: nil, elapsed: 3, savedConcealed: true) == .keepRewrite)
+    }
+    @Test func concealedItemsAreRecognized() {
+        let secret = PasteboardSnapshot(items: [[(.string, Data("pw".utf8)),
+                                                 (NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"), Data())]])
+        let plain = PasteboardSnapshot(items: [[(.string, Data("hello".utf8))]])
+        #expect(secret.isConcealed)
+        #expect(!plain.isConcealed)
+    }
+}

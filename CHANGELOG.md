@@ -5,6 +5,8 @@ All notable changes to BOB. The format follows [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 ### Security
+- Selection Actions put your clipboard back only after the app has taken BOB's paste. Before, a busy app could
+  paste your previous clipboard (perhaps a copied password) instead of the rewrite.
 - Release builds ignore the development environment variables (`BOB_HOME`, `BOB_NATIVE_PATH`,
   `BOB_LLAMA_SERVER`, `BOB_CONTROL_SOCKET`) and take `HOME`, `TMPDIR` and `PATH` from the system. Before, another
   program could start BOB with its own helper and have it run with BOB's Accessibility and Microphone permissions.
