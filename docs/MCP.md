@@ -44,7 +44,7 @@ MCP client ──stdio, JSON-RPC 2.0──▶ bob-mcp ──control.sock (JSON l
 - No personal context: agent prompts never carry your profile notes, remembered phrases, window title, text after
   the cursor, screen or copied text, because the answer goes back to the agent (an agent, or a web page steering
   it, could otherwise collect them).
-- Limits: 60 calls per minute per connection, 256 KB per request, 120 s per call.
+- Limits: 60 calls per minute for all connections together, 256 KB per request, 120 s per call.
 - Every call is audited (tool, characters, milliseconds, outcome; never the text) and shown in Settings > Activity.
 
 ## Verified

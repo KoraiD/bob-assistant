@@ -308,16 +308,24 @@ pub fn start_control(dispatch: Dispatch) -> std::io::Result<tauri::async_runtime
             Err(e) => return log::warn!("mcp: cannot listen: {e}"),
         };
         log::info!("mcp: listening for AI agents");
+        // One limit for all connections: a client that reconnects for every call is limited too (code
+        // review SEC-11).
+        let limit = Shared::new(std::sync::Mutex::new(RateLimit::new(RATE_PER_MINUTE)));
+        let mut backoff = Duration::from_millis(50);
         loop {
             let Ok((stream, _)) = listener.accept().await else {
+                // A persistent error (out of file descriptors) must not spin the loop.
+                tokio::time::sleep(backoff).await;
+                backoff = (backoff * 2).min(Duration::from_secs(2));
                 continue;
             };
+            backoff = Duration::from_millis(50);
             let me = unsafe_geteuid();
             if stream.peer_cred().map(|c| c.uid()).ok() != Some(me) {
                 crate::audit::record("security.peer_rejected", json!({"socket": "control"}));
                 continue;
             }
-            tokio::spawn(serve_control(stream, dispatch.clone()));
+            tokio::spawn(serve_control(stream, dispatch.clone(), limit.clone()));
         }
     });
     Ok(handle)
@@ -331,11 +339,16 @@ fn unsafe_geteuid() -> u32 {
     unsafe { geteuid() }
 }
 
-async fn serve_control(stream: tokio::net::UnixStream, dispatch: Dispatch) {
+type Shared<T> = std::sync::Arc<T>;
+
+async fn serve_control(
+    stream: tokio::net::UnixStream,
+    dispatch: Dispatch,
+    limit: Shared<std::sync::Mutex<RateLimit>>,
+) {
     use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
     let (r, mut w) = stream.into_split();
     let mut reader = BufReader::new(r);
-    let mut limit = RateLimit::new(RATE_PER_MINUTE);
     let mut buf: Vec<u8> = Vec::new();
     loop {
         buf.clear();
@@ -358,7 +371,11 @@ async fn serve_control(stream: tokio::net::UnixStream, dispatch: Dispatch) {
                     let id = req["id"].clone();
                     let tool = req["tool"].as_str().unwrap_or("").to_string();
                     let args = req.get("args").cloned().unwrap_or_else(|| json!({}));
-                    if !limit.allow(Instant::now()) {
+                    let allowed = limit
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)
+                        .allow(Instant::now());
+                    if !allowed {
                         json!({"id": id, "ok": false, "error": "Too many requests; try again in a minute."})
                     } else {
                         let chars = args["text"].as_str().map_or(0, |t| t.chars().count());
@@ -638,6 +655,39 @@ mod tests {
     /// Random lines on the control socket: valid and invalid requests, invalid UTF-8, deep nesting, unknown
     /// tools. Every line gets exactly one JSON answer, valid requests past the rate limit are refused, an
     /// oversized line is answered and closes the connection, and the server task ends without a panic.
+    /// Code review SEC-11: two connections share one limit.
+    #[tokio::test]
+    async fn connections_share_one_rate_limit() {
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+        let dispatch: Dispatch =
+            std::sync::Arc::new(|_, _| Box::pin(async move { Ok(json!({"paused": false})) }));
+        let limit = Shared::new(std::sync::Mutex::new(RateLimit::new(3)));
+        let mut ok = 0;
+        let mut limited = 0;
+        for _ in 0..3 {
+            let (server_end, client_end) = tokio::net::UnixStream::pair().unwrap();
+            tokio::spawn(serve_control(server_end, dispatch.clone(), limit.clone()));
+            let (r, mut w) = client_end.into_split();
+            let mut answers = BufReader::new(r).lines();
+            for i in 0..2 {
+                let req = json!({"id": i, "tool": "bob_status", "args": {}}).to_string();
+                w.write_all(format!("{req}\n").as_bytes()).await.unwrap();
+                let a: Value =
+                    serde_json::from_str(&answers.next_line().await.unwrap().unwrap()).unwrap();
+                if a["ok"] == true {
+                    ok += 1;
+                } else {
+                    limited += 1;
+                }
+            }
+        }
+        assert_eq!(
+            (ok, limited),
+            (3, 3),
+            "six calls over three connections, limit three"
+        );
+    }
+
     #[tokio::test]
     async fn the_control_server_survives_random_input() {
         use rand::{Rng, SeedableRng};
@@ -654,7 +704,8 @@ mod tests {
         for seed in 0..20u64 {
             let mut rng = rand::rngs::StdRng::seed_from_u64(seed);
             let (server_end, client_end) = tokio::net::UnixStream::pair().unwrap();
-            let server = tokio::spawn(serve_control(server_end, dispatch.clone()));
+            let limit = Shared::new(std::sync::Mutex::new(RateLimit::new(RATE_PER_MINUTE)));
+            let server = tokio::spawn(serve_control(server_end, dispatch.clone(), limit));
             let (r, mut w) = client_end.into_split();
             let mut answers = BufReader::new(r).lines();
             let mut valid = 0usize;
