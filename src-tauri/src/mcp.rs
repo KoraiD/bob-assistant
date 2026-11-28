@@ -479,15 +479,7 @@ async fn run_tool(app: &tauri::AppHandle, tool: &str, args: &Value) -> Result<Va
             if text.chars().count() > crate::selection::engine::MAX_CHARS {
                 return Err("The text is too long.".into());
             }
-            let ghost = app.state::<GhostHandle>();
-            let memory = if context.settings().ghost.memory {
-                ghost
-                    .memory()
-                    .most_used(crate::context::GHOST_MEMORY_PHRASES)
-            } else {
-                vec![]
-            };
-            let s = crate::ghost::engine::suggest_once(&brains, &context, &memory, &text).await?;
+            let s = crate::ghost::engine::suggest_once(&brains, &context, &text).await?;
             Ok(json!({ "suggestion": s }))
         }
         "bob_pause" => {

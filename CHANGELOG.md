@@ -5,6 +5,9 @@ All notable changes to BOB. The format follows [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 ### Security
+- AI agents (MCP) no longer get your personal context (profile notes, remembered phrases, window title, screen
+  or copied text) in their prompts. An agent, or a web page steering it, could otherwise collect it through the
+  answers.
 - Selection Actions put your clipboard back only after the app has taken BOB's paste. Before, a busy app could
   paste your previous clipboard (perhaps a copied password) instead of the rewrite.
 - Release builds ignore the development environment variables (`BOB_HOME`, `BOB_NATIVE_PATH`,

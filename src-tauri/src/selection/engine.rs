@@ -639,6 +639,7 @@ impl Engine {
                     &job_action,
                     &text,
                     Some((generation, &tx)),
+                    false,
                 ),
             )
             .await
@@ -674,9 +675,13 @@ pub async fn rewrite(
             "The text is too long ({n} characters; the limit is {MAX_CHARS})."
         ));
     }
-    let raw = tokio::time::timeout(TIMEOUT, run_checked(brains, context, action, text, None))
-        .await
-        .unwrap_or_else(|_| Err("The brain took too long, so BOB stopped waiting.".into()))?;
+    // Agents get no personal context (code review SEC-06): the answer goes back to them.
+    let raw = tokio::time::timeout(
+        TIMEOUT,
+        run_checked(brains, context, action, text, None, true),
+    )
+    .await
+    .unwrap_or_else(|_| Err("The brain took too long, so BOB stopped waiting.".into()))?;
     let style = context.settings();
     // An answer (Explain, Reply) is new text: it keeps none of the selection's surrounding spaces.
     let cleaned = if action.answer {
@@ -724,9 +729,10 @@ async fn run_checked(
     action: &Action,
     text: &str,
     previews: Option<(u64, &mpsc::UnboundedSender<Input>)>,
+    agent: bool,
 ) -> Result<String, String> {
     use crate::context::languages;
-    let first = run_action(brains, context, action, text, previews, None).await?;
+    let first = run_action(brains, context, action, text, previews, None, agent).await?;
     let Some(want) = expected_language(context, action, text) else {
         return Ok(first);
     };
@@ -737,7 +743,8 @@ async fn run_checked(
             let rule = format!(
                 "Important: write your whole answer in {name}. If the text is in another language, translate it into {name}."
             );
-            let second = run_action(brains, context, action, text, previews, Some(&rule)).await?;
+            let second =
+                run_action(brains, context, action, text, previews, Some(&rule), agent).await?;
             if languages::detect_strong(&second) == Some(want) {
                 return Ok(second);
             }
@@ -750,7 +757,8 @@ async fn run_checked(
             else {
                 return Ok(first);
             };
-            let third = run_action(brains, context, &translate, &first, previews, None).await?;
+            let third =
+                run_action(brains, context, &translate, &first, previews, None, agent).await?;
             Ok(if languages::detect_strong(&third) == Some(want) {
                 third
             } else {
@@ -770,6 +778,7 @@ async fn run_action(
     text: &str,
     previews: Option<(u64, &mpsc::UnboundedSender<Input>)>,
     extra: Option<&str>,
+    agent: bool,
 ) -> Result<String, String> {
     let brain = brains.resolve_role(Role::Selection).await.map_err(|_| {
         "No brain is ready for Selection Actions. Pick one in Brains (or wake BOB's own brain)."
@@ -795,20 +804,19 @@ async fn run_action(
                 .into(),
         );
     }
-    let mut system = context.chat_system_opts(
-        &action.instruction,
-        brain.config.shares_context(),
-        !action.sets_language,
-    );
+    // Personal context only for allowed brains, and never for AI agents, who get the answer back and could
+    // collect the user's notes, window and screen text through it (code review SEC-06).
+    let share = brain.config.shares_context() && !agent;
+    let mut system = context.chat_system_opts(&action.instruction, share, !action.sets_language);
     if let Some(rule) = extra {
         system.push_str("\n\n");
         system.push_str(rule);
     }
     crate::audit::sent(
-        "selection",
+        if agent { "agent_rewrite" } else { "selection" },
         &brain.config,
         text.chars().count(),
-        brain.config.shares_context(),
+        share,
     );
     let mut stream = brain
         .chat_stream(&ChatRequest {
@@ -921,6 +929,54 @@ mod tests {
 
     async fn settle(ms: u64) {
         tokio::time::sleep(Duration::from_millis(ms)).await;
+    }
+
+    /// Code review SEC-06: an AI agent's rewrite carries no personal context, even for a brain the hotkey
+    /// may share it with (the answer goes back to the agent).
+    #[tokio::test]
+    async fn agent_rewrites_carry_no_personal_context() {
+        let server = TestServer::start(|_| {
+            Response::sse(
+                &[&serde_json::json!({"choices":[{"delta":{"content":"The text."}}]}).to_string()],
+                Duration::from_millis(1),
+            )
+            .chunk_after(Duration::ZERO, "data: [DONE]\n\n")
+        })
+        .await;
+        let root = std::env::temp_dir().join(format!("bob-agent-{}", rand::random::<u32>()));
+        let svc = BrainService::new(
+            root.join("c"),
+            root.join("d"),
+            root.join("r"),
+            Box::new(MemoryStore::default()),
+        );
+        svc.upsert(
+            BrainConfig {
+                id: "chat".into(),
+                name: "Chat".into(),
+                kind: ProviderKind::OpenAiCompatible,
+                endpoint: server.base.clone(),
+                model: Some("m".into()),
+                capabilities: Capabilities {
+                    ghost: false,
+                    chat: true,
+                },
+                has_api_key: false,
+                share_context: None,
+            },
+            None,
+        )
+        .await
+        .unwrap();
+        svc.set_role(Role::Selection, Some("chat")).await.unwrap();
+        let ctx = ContextHub::in_memory(Default::default(), "- Name: Renée");
+        let action = actions::menu(&Default::default(), "")[0].clone();
+        rewrite(&svc, &ctx, &action, "teh text").await.unwrap();
+        let body = server.last_request().json();
+        let system = body["messages"][0]["content"].as_str().unwrap();
+        assert!(!system.contains("Renée"), "{system}");
+        assert!(!system.contains("About the user"));
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// Code review SA-01: an answer cut at the length limit never replaces the selection.

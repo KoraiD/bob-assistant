@@ -386,11 +386,11 @@ impl GhostHandle {
 }
 
 /// One Ghost Text suggestion for `before` without the chip (AI agents over MCP, tests): the same brain,
-/// redaction, context layers, polishing and language filter as typing. `None` when nothing worth showing.
+/// redaction, polishing and language filter as typing, but no personal context, because the suggestion goes
+/// back to the agent (code review SEC-06). `None` when nothing worth showing.
 pub async fn suggest_once(
     brains: &BrainService,
     context: &ContextHub,
-    memory: &[String],
     before: &str,
 ) -> Result<Option<String>, String> {
     let before = normalize_typed(before);
@@ -408,17 +408,13 @@ pub async fn suggest_once(
     if typed.trim().is_empty() {
         return Ok(None);
     }
-    let prompt_text = if brain.config.shares_context() {
-        format!("{}{typed}", context.ghost_preamble(memory))
-    } else {
-        typed
-    };
+    let prompt_text = typed;
     if brain.config.is_cloud() {
         crate::audit::sent(
-            "ghost",
+            "agent_complete",
             &brain.config,
             prompt_text.chars().count(),
-            brain.config.shares_context(),
+            false,
         );
     }
     let mut stream = brain
