@@ -129,7 +129,8 @@ struct QuitForwarderTests {
     @MainActor @Test func aQuitRequestIsForwardedAndTheHelperStays() {
         var forwarded = 0
         let forwarder = QuitForwarder { forwarded += 1 }
-        #expect(forwarder.applicationShouldTerminate(NSApplication.shared) == .terminateCancel)
+        // "Later", never "cancel": a cancel would make a logout report that BOB cancelled it.
+        #expect(forwarder.applicationShouldTerminate(NSApplication.shared) == .terminateLater)
         #expect(forwarded == 1)
     }
 }
