@@ -367,3 +367,11 @@ Batch B got none. `chip_not_following` was new: in the late editor a report that
 ignored entirely, so while the user kept typing the chip was not redrawn until a pause. A late report that is
 further along now redraws the chip with what follows the newest prediction (engine test
 `late_reports_move_the_chip_forward_but_never_back`); the soak is unchanged.
+
+After the late-report fix (`3f247f7`), the same seeds, 20 minutes each:
+| Run | Brain | Keys | Suggestions | Accepts (as expected) | Findings per 1000 keys (before Batch B) | By kind |
+|---|---|---|---|---|---|---|
+| seed 7101 | fake | 3,586 | 1,417 | 611 (609) | 1.4 (14.0) | accept_mismatch 2, chip_after_escape 3 |
+| seed 7102 | built-in model | 3,785 | 1,367 | 795 (785) | 5.0 (15.3) | accept_mismatch 9, chip_after_escape 4, text_mismatch 5, chip_repeats_accepted 1 |
+`chip_not_following` is gone. What is left is mostly with the real model, whose answers stream longer and more
+irregularly than the fake brain's.
