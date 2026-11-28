@@ -29,6 +29,9 @@ All notable changes to BOB. The format follows [Keep a Changelog](https://keepac
 - Redaction also finds keys glued to other text by punctuation (CSV, tables, code, quotes) and long lowercase
   tokens that mix letters and digits, such as UUIDs.
 ### Fixed
+- Voice edit works: select text, hold the dictation key and say what to do with it ("make this friendlier").
+  Before, the spoken instruction was typed over the selection.
+- While BOB is paused, the dictation key no longer starts a recording behind the "BOB is paused" message.
 - Ghost Text: a suggestion disappears as soon as its last word is taken, and Tab on a suggestion inside a
   sentence takes each word with its space.
 - Ghost Text now works in an app that comes to the front while it is still launching (a new TextEdit or Mail

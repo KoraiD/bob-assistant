@@ -41,6 +41,7 @@ flowchart LR
 | Haunted UI shell | `src/` | done (tokens, ghost mark, capability cards) |
 | Wire protocol (Rust) | `src-tauri/src/protocol.rs` | done: tagged JSON lines, chunk-safe decoder, version check; unit + property tests |
 | Socket bridge | `src-tauri/src/native_ipc.rs` | done: 0700 dir / 0600 socket, handshake, status, send; tests over socket pairs |
+| Event router: which engines get each helper event, and the pause rule for hotkeys | `src-tauri/src/router.rs` | done; unit tests; the dictation simulator uses it |
 | Helper supervisor | `src-tauri/src/supervisor.rs` | done: spawn, exponential backoff restart, stop on exit |
 | Swift protocol + decoder | `native/bob-native/Sources/BobNativeCore/{Protocol,LineDecoder}.swift` | done; shares fixtures with Rust |
 | Accessibility reader + observer | `AXReader.swift`, `FocusObserver.swift` | done; validated by the manual matrix |

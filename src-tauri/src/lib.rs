@@ -26,6 +26,7 @@ pub mod paths;
 pub mod pause;
 pub mod protocol;
 mod quit_key;
+pub mod router;
 pub mod selection;
 pub mod shell;
 #[cfg(test)]
@@ -38,7 +39,7 @@ pub mod usage;
 
 use app_info::AppInfo;
 use native_ipc::{Bridge, BridgeStatus};
-use protocol::{CoreCommand, MicStatus, NativeEvent};
+use protocol::{CoreCommand, MicStatus};
 use std::sync::Mutex;
 use supervisor::{Backoff, Supervisor};
 use tauri::{
@@ -184,19 +185,22 @@ fn start_native_bridge(
     let cmd_bridge = bridge.clone();
     std::thread::spawn(move || {
         serve_bridge.run(listener, |event, status| {
+            // Where the event goes is decided by `router::route` (unit-tested, used by the simulators too).
+            let to = router::route(event, pause.is_paused());
+            if to.paused_notice {
+                let _ = cmd_bridge.send(&CoreCommand::Orb {
+                    state: protocol::OrbState::Error,
+                    text: Some("BOB is paused. Resume it from the menu bar.".into()),
+                });
+                return;
+            }
             // Surroundings and screen text feed the personal context (never the UI, never logs).
-            if matches!(
-                event,
-                NativeEvent::Focus { .. }
-                    | NativeEvent::ContextState { .. }
-                    | NativeEvent::ScreenText { .. }
-                    | NativeEvent::ClipboardText { .. }
-            ) {
+            if to.context {
                 context.observe(event);
             }
             // A (re)connected helper starts in Accessibility-only mode with the default hotkey: tell it
             // what it may capture and which hotkey the user chose.
-            if matches!(event, NativeEvent::Hello { .. }) {
+            if to.configure_helper {
                 commands::push_context_mode(&cmd_bridge, &context, &ghost);
                 let _ = cmd_bridge.send(&selection.hotkey_command());
                 let _ = cmd_bridge.send(&selection.action_hotkeys_command());
@@ -204,7 +208,7 @@ fn start_native_bridge(
             }
             // After sleep the model's weights may be paged out: warm the built-in brain up again so the
             // first suggestion is not slow (the helper warms the speech model itself).
-            if matches!(event, NativeEvent::Woke) {
+            if to.warm_up {
                 let brains = brains.clone();
                 tauri::async_runtime::spawn(async move {
                     let started = std::time::Instant::now();
@@ -216,62 +220,19 @@ fn start_native_bridge(
                     }
                 });
             }
-            // Voice Dictation (focus and text events only tell it whether the field is secure and what
-            // precedes the caret; transcripts never reach the UI or logs).
-            if matches!(
-                event,
-                NativeEvent::DictationKey { .. }
-                    | NativeEvent::Transcript { .. }
-                    | NativeEvent::DictationError { .. }
-                    | NativeEvent::DictationStatus { .. }
-                    | NativeEvent::InsertRefused { .. }
-                    | NativeEvent::Focus { .. }
-                    | NativeEvent::TextState { .. }
-                    | NativeEvent::Hello { .. }
-            ) {
+            // Transcripts and selections never reach the UI or logs.
+            if to.dictation {
                 dictation.native(event.clone());
             }
-            // While BOB is paused, the hotkeys only explain why nothing happens (Ghost is paused itself).
-            if pause.is_paused()
-                && matches!(
-                    event,
-                    NativeEvent::Selection { .. } | NativeEvent::DictationKey { pressed: true }
-                )
-            {
-                let _ = cmd_bridge.send(&CoreCommand::Orb {
-                    state: protocol::OrbState::Error,
-                    text: Some("BOB is paused. Resume it from the menu bar.".into()),
-                });
-                return;
-            }
-            // Selection Actions (selected text never reaches the UI or logs).
-            if matches!(
-                event,
-                NativeEvent::Selection { .. }
-                    | NativeEvent::MenuChoice { .. }
-                    | NativeEvent::MenuCancel
-                    | NativeEvent::ReplaceResult { .. }
-                    | NativeEvent::Hello { .. }
-            ) {
+            if to.selection {
                 selection.native(event.clone());
             }
             // Text, focus and key events drive Ghost Text; they never go to the UI.
-            if matches!(
-                event,
-                NativeEvent::TextState { .. }
-                    | NativeEvent::Focus { .. }
-                    | NativeEvent::Key { .. }
-                    | NativeEvent::Edit { .. }
-                    | NativeEvent::Typo { .. }
-                    | NativeEvent::Hello { .. }
-            ) {
+            if to.ghost {
                 ghost.native(event.clone());
             }
             // Only status-relevant events reach the UI; typed text never leaves the engine path.
-            if matches!(
-                event,
-                NativeEvent::Hello { .. } | NativeEvent::Permissions { .. }
-            ) {
+            if to.status {
                 let _ = ax_item.set_text(accessibility_label(status));
                 let _ = mic_item.set_text(microphone_label(status));
                 let _ = handle.emit(STATUS_EVENT, status.clone());

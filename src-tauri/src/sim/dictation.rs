@@ -12,8 +12,8 @@
 //! the text that was selected; credential-like text never reaches a cloud brain; dictated text never reaches
 //! the log.
 //!
-//! Events go to the engines the way they handle them. The app's router (`lib.rs`) is not part of this: it
-//! does not forward `DictationSelection` today (review finding VD-01), which these sessions cannot show.
+//! Events go to the engines through the app's own router (`router::route`), so a router that drops an event
+//! (review finding VD-01: `DictationSelection`) shows up here.
 
 use super::check::{Defect, Kind};
 use super::model::{Model, Quirks, VOCAB};
@@ -140,12 +140,14 @@ impl World {
         self.pending.make_contiguous().sort_by_key(|(t, _)| *t);
     }
 
+    /// Like the app: `router::route` decides which engines get the event (code review VD-01).
     fn deliver(&mut self, ev: NativeEvent) {
-        match &ev {
-            NativeEvent::ReplaceResult { .. }
-            | NativeEvent::MenuCancel
-            | NativeEvent::MenuChoice { .. } => self.selection_engine.native(ev),
-            _ => self.dictation.native(ev),
+        let to = crate::router::route(&ev, false);
+        if to.dictation {
+            self.dictation.native(ev.clone());
+        }
+        if to.selection {
+            self.selection_engine.native(ev);
         }
     }
 
