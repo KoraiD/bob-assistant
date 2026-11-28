@@ -43,14 +43,19 @@ impl SidecarConfig {
 /// Where the sidecar is reachable once healthy.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Endpoint {
+    /// Always `http://localhost`: requests go over [`Endpoint::socket`], never a TCP port.
     pub base_url: String,
     pub api_key: String,
+    /// The Unix socket llama-server listens on, in the per-user 0700 runtime folder (code review SEC-15:
+    /// a TCP port found by binding and releasing it could be taken by another process in between).
+    pub socket: PathBuf,
 }
 
 impl std::fmt::Debug for Endpoint {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Endpoint")
             .field("base_url", &self.base_url)
+            .field("socket", &self.socket)
             .field("api_key", &"<redacted>")
             .finish()
     }
@@ -116,14 +121,13 @@ pub fn write_key_file(dir: &Path, key: &str) -> std::io::Result<PathBuf> {
 }
 
 /// Command-line arguments for llama-server. Pure, so the security properties are unit-testable.
-pub fn build_args(cfg: &SidecarConfig, port: u16, key_file: &Path) -> Vec<String> {
+pub fn build_args(cfg: &SidecarConfig, socket: &Path, key_file: &Path) -> Vec<String> {
     vec![
         "--model".into(),
         cfg.model.display().to_string(),
+        // A `.sock` path makes llama-server listen on that Unix socket instead of a TCP port.
         "--host".into(),
-        "127.0.0.1".into(),
-        "--port".into(),
-        port.to_string(),
+        socket.display().to_string(),
         "--api-key-file".into(),
         key_file.display().to_string(),
         "--no-webui".into(),
@@ -174,10 +178,18 @@ pub fn kill_stale(runtime_dir: &Path) -> bool {
 }
 
 /// Ask the OS for a free loopback port.
-pub fn free_port() -> std::io::Result<u16> {
-    Ok(std::net::TcpListener::bind("127.0.0.1:0")?
-        .local_addr()?
-        .port())
+/// The socket llama-server listens on.
+pub const SOCKET_FILE: &str = "llama.sock";
+/// Longest Unix socket path macOS accepts (`sun_path` is 104 bytes with the terminating zero).
+const MAX_SOCKET_PATH: usize = 103;
+
+/// An HTTP client for the server on `socket`: no proxy, no TCP, never a redirect (code review SEC-03).
+pub fn client_for(socket: &Path) -> reqwest::Client {
+    reqwest::Client::builder()
+        .unix_socket(socket.to_path_buf())
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .unwrap_or_default()
 }
 
 /// Poll `/health` until it answers 200 (503 means "loading model"). `/health` needs no API key.
@@ -346,9 +358,17 @@ async fn launch(cfg: &SidecarConfig) -> Result<(Child, Endpoint, StderrTail), Si
     let key = generate_api_key();
     let key_file =
         write_key_file(&cfg.runtime_dir, &key).map_err(|e| SidecarError::Io(e.to_string()))?;
-    let port = free_port().map_err(|e| SidecarError::Io(e.to_string()))?;
+    let socket = cfg.runtime_dir.join(SOCKET_FILE);
+    if socket.as_os_str().len() > MAX_SOCKET_PATH {
+        return Err(SidecarError::Io(format!(
+            "the runtime folder path is too long for a socket ({} bytes)",
+            socket.as_os_str().len()
+        )));
+    }
+    // A socket left by a crashed session would make the new server fail to bind.
+    let _ = std::fs::remove_file(&socket);
     let child = Command::new(&cfg.binary)
-        .args(build_args(cfg, port, &key_file))
+        .args(build_args(cfg, &socket, &key_file))
         // The prebuilt binary finds its dylibs through @rpath relative to itself; nothing else is inherited.
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -375,8 +395,9 @@ async fn launch(cfg: &SidecarConfig) -> Result<(Child, Endpoint, StderrTail), Si
     Ok((
         child,
         Endpoint {
-            base_url: format!("http://127.0.0.1:{port}"),
+            base_url: "http://localhost".into(),
             api_key: key,
+            socket,
         },
         tail,
     ))
@@ -390,11 +411,7 @@ async fn supervise(
     endpoint: Arc<Mutex<Option<Endpoint>>>,
     mut stop: tokio::sync::oneshot::Receiver<()>,
 ) {
-    let http = reqwest::Client::builder()
-        .no_proxy()
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .unwrap_or_default();
+    let http = client_for(&cfg.runtime_dir.join(SOCKET_FILE));
     let mut attempt = 0u32;
     loop {
         let _ = state.send(SidecarState::Starting);
@@ -414,6 +431,7 @@ async fn supervise(
             _ = &mut stop => {
                 let _ = child.kill().await;
                 let _ = std::fs::remove_file(cfg.runtime_dir.join(PID_FILE));
+                let _ = std::fs::remove_file(cfg.runtime_dir.join(SOCKET_FILE));
                 let _ = state.send(SidecarState::Stopped);
                 return;
             }
@@ -432,6 +450,7 @@ async fn supervise(
                     _ = &mut stop => {
                         let _ = child.kill().await;
                         let _ = std::fs::remove_file(cfg.runtime_dir.join(PID_FILE));
+                        let _ = std::fs::remove_file(cfg.runtime_dir.join(SOCKET_FILE));
                         *endpoint.lock().await = None;
                         let _ = state.send(SidecarState::Stopped);
                         return;
@@ -473,16 +492,21 @@ mod tests {
     }
 
     #[test]
-    fn args_bind_loopback_use_a_key_file_and_disable_the_web_ui() {
+    /// Code review SEC-15: llama-server listens on a Unix socket in the runtime folder, never on TCP.
+    fn args_use_a_private_socket_a_key_file_and_disable_the_web_ui() {
         let c = cfg(
             "/bin/llama-server".into(),
             "/m/model.gguf".into(),
             "/tmp/rt".into(),
         );
-        let args = build_args(&c, 4242, Path::new("/tmp/rt/llama.key"));
+        let args = build_args(
+            &c,
+            Path::new("/tmp/rt/llama.sock"),
+            Path::new("/tmp/rt/llama.key"),
+        );
         let joined = args.join(" ");
-        assert!(joined.contains("--host 127.0.0.1"));
-        assert!(joined.contains("--port 4242"));
+        assert!(joined.contains("--host /tmp/rt/llama.sock"));
+        assert!(!joined.contains("--port") && !joined.contains("127.0.0.1"));
         assert!(joined.contains("--api-key-file /tmp/rt/llama.key"));
         assert!(args.contains(&"--no-webui".to_string()));
         assert!(
@@ -603,10 +627,10 @@ mod tests {
             &script,
             format!(
                 r#"#!/usr/bin/env python3
-import sys, os, threading, http.server
+import sys, os, threading, http.server, socketserver
 args = sys.argv
-port = int(args[args.index("--port") + 1])
-assert args[args.index("--host") + 1] == "127.0.0.1"
+sock = args[args.index("--host") + 1]
+assert sock.endswith(".sock") and "--port" not in args
 key = open(args[args.index("--api-key-file") + 1]).read().strip()
 open("{launches}", "a").write("x\n")
 {die}
@@ -621,7 +645,11 @@ class H(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         ok = self.headers.get("Authorization") == "Bearer " + key
         self.send_response(200 if ok else 401); self.end_headers(); self.wfile.write(b"{{}}")
-http.server.HTTPServer(("127.0.0.1", port), H).serve_forever()
+class S(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
+    daemon_threads = True
+H.address_string = lambda self: "unix"
+if os.path.exists(sock): os.unlink(sock)
+S(sock, H).serve_forever()
 "#,
                 launches = launches.display()
             ),
@@ -676,17 +704,20 @@ http.server.HTTPServer(("127.0.0.1", port), H).serve_forever()
         )
         .unwrap();
         let ep = s.ready(Duration::from_secs(15)).await.unwrap();
-        assert!(ep.base_url.starts_with("http://127.0.0.1:"));
+        // Code review SEC-15: a Unix socket in the private runtime folder, no TCP port.
+        assert_eq!(ep.base_url, "http://localhost");
+        assert_eq!(ep.socket, dir.join("rt").join(SOCKET_FILE));
         assert!(matches!(s.state(), SidecarState::Ready { .. }));
         // The key in the endpoint is the one the server accepts.
-        let ok = reqwest::Client::new()
+        let http = client_for(&ep.socket);
+        let ok = http
             .post(format!("{}/completion", ep.base_url))
             .bearer_auth(&ep.api_key)
             .send()
             .await
             .unwrap();
         assert_eq!(ok.status().as_u16(), 200);
-        let bad = reqwest::Client::new()
+        let bad = http
             .post(format!("{}/completion", ep.base_url))
             .bearer_auth("wrong")
             .send()
@@ -703,10 +734,10 @@ http.server.HTTPServer(("127.0.0.1", port), H).serve_forever()
             !dir.join("rt").join(PID_FILE).exists(),
             "pid file removed on stop"
         );
+        assert!(!ep.socket.exists(), "socket removed on stop");
         tokio::time::sleep(Duration::from_millis(300)).await;
         assert!(
-            reqwest::Client::new()
-                .get(format!("{}/health", ep.base_url))
+            http.get(format!("{}/health", ep.base_url))
                 .send()
                 .await
                 .is_err(),
@@ -788,12 +819,13 @@ http.server.HTTPServer(("127.0.0.1", port), H).serve_forever()
         )
         .unwrap();
         let ep = s.ready(Duration::from_secs(180)).await.unwrap();
-        let brain = HttpBrain::new(
+        let brain = HttpBrain::over_socket(
             BrainConfig {
                 endpoint: ep.base_url.clone(),
                 ..registry::builtin_brain()
             },
-            Some(ep.api_key.clone()),
+            ep.api_key.clone(),
+            &ep.socket,
         )
         .unwrap();
         for prompt in [
@@ -809,7 +841,12 @@ http.server.HTTPServer(("127.0.0.1", port), H).serve_forever()
             let mut text = String::new();
             while let Some(tok) = stream.next().await {
                 first.get_or_insert(t0.elapsed());
-                text.push_str(&tok.unwrap());
+                match tok {
+                    Ok(t) => text.push_str(&t),
+                    // The Ghost request's 12-token limit (code review GT-19: llama-server says "limit").
+                    Err(crate::brain::BrainError::Cut) => break,
+                    Err(e) => panic!("{e}"),
+                }
             }
             println!(
                 "prompt={prompt:?} first_token={:?} total={:?} text={text:?}",

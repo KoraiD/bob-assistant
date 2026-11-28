@@ -70,7 +70,7 @@ make check        # everything CI runs: formatting, lints and all tests
 ```
 React UI  ── Tauri IPC ──  Rust core  ── Unix socket ──  Swift helper (Accessibility, keys, overlays, microphone, whisper.cpp)
                               │
-                              ├── llama.cpp server on this Mac (127.0.0.1, per-launch key)
+                              ├── llama.cpp server on this Mac (private Unix socket, per-launch key)
                               ├── Ollama, LM Studio or a cloud API
                               └── MCP control socket (only while AI agents are allowed)
 ```

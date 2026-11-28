@@ -172,7 +172,7 @@ what it proved. The built-in brain resolves to the running sidecar's loopback en
 | Settings, memory, profile notes, usage | `~/Library/Application Support/dev.bob.assistant` | `$BOB_HOME/config` |
 | Models | `~/Library/Application Support/dev.bob.assistant/models` | shared with the normal profile |
 | Logs and activity trail | `~/Library/Logs/BOB` | `$BOB_HOME/logs` |
-| Sockets, instance lock, model server key and PID | `$TMPDIR/bob-<uid>` | `$BOB_HOME/run` |
+| Sockets (helper, MCP control, model server `llama.sock`), instance lock, model server key and PID | `$TMPDIR/bob-<uid>` | `$BOB_HOME/run` |
 | API keys | Keychain service `dev.bob.assistant` | Keychain service `dev.bob.assistant.separate-profile` |
 
 Every folder is 0700. `BOB_HOME` must be absolute, without `.` or `..`, not `/` or the home folder, and short

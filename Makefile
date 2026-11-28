@@ -46,10 +46,12 @@ test-swift: ## Swift package tests (helper and Test Bench logic)
 test-ui: ## Frontend tests
 	npm test
 
-bench: ## Ghost Text benchmark with the real model (about 3 min per model/setting; MODELS="id ..." to override)
+bench-sidecar: # Release builds find llama-server only next to themselves (code review SEC-12)
+	@mkdir -p src-tauri/target/release && ln -sfn ../../binaries/llama src-tauri/target/release/llama
+bench: bench-sidecar ## Ghost Text benchmark with the real model (about 3 min per model/setting; MODELS="id ..." to override)
 	cargo run --release --features bench --manifest-path $(CARGO_MANIFEST) --bin ghost-bench -- $(foreach m,$(or $(MODELS),qwen2.5-1.5b-instruct-q4km),--model $(m))
 
-style-bench: ## What the language and style settings change on the real model (add -- --mid for gap filling)
+style-bench: bench-sidecar ## What the language and style settings change on the real model (add -- --mid for gap filling)
 	cargo run --release --features bench --manifest-path $(CARGO_MANIFEST) --bin style-bench
 
 e2e: ## End-to-end check of the running BOB in TextEdit with real key events (takes over the keyboard for a minute)

@@ -53,6 +53,25 @@ pub struct TestReport {
 }
 
 impl HttpBrain {
+    /// The built-in brain: llama-server on its Unix socket (code review SEC-15).
+    pub fn over_socket(
+        config: BrainConfig,
+        api_key: String,
+        socket: &std::path::Path,
+    ) -> Result<Self, BrainError> {
+        let http = reqwest::Client::builder()
+            .unix_socket(socket.to_path_buf())
+            .connect_timeout(CONNECT_TIMEOUT)
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .map_err(|e| BrainError::Unreachable(e.to_string()))?;
+        Ok(Self {
+            config,
+            api_key: Some(api_key),
+            http,
+        })
+    }
+
     pub fn new(config: BrainConfig, api_key: Option<String>) -> Result<Self, BrainError> {
         let url = url::Url::parse(&config.endpoint)
             .map_err(|e| BrainError::InvalidEndpoint(e.to_string()))?;

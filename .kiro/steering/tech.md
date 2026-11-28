@@ -12,7 +12,7 @@ inclusion: always
   `BobNativeCore` library (testable); the executable is thin. Talks to Rust over a Unix socket (JSON lines).
 - **React 18 + TypeScript + Tailwind v4 + Vite 6** in `src/`: settings UI and orb. Tests with Vitest.
 - **Sidecars** (`externalBin`, `-aarch64-apple-darwin` suffix): `llama-server`, `whisper-server`.
-  Bind 127.0.0.1 only, API key required, no web UI.
+  Listen on a Unix socket in the 0700 runtime folder (never a TCP port), API key required, no web UI.
 
 ## Commands (Makefile)
 `make setup | dev | build | test | lint | fmt | check-kiro | check`

@@ -375,3 +375,14 @@ After the late-report fix (`3f247f7`), the same seeds, 20 minutes each:
 | seed 7102 | built-in model | 3,785 | 1,367 | 795 (785) | 5.0 (15.3) | accept_mismatch 9, chip_after_escape 4, text_mismatch 5, chip_repeats_accepted 1 |
 `chip_not_following` is gone. What is left is mostly with the real model, whose answers stream longer and more
 irregularly than the fake brain's.
+
+## Built-in model server on a Unix socket (code review SEC-15, 2026-11-29)
+llama-server now listens on `llama.sock` in the 0700 runtime folder instead of a TCP port on 127.0.0.1 (another
+process could take the port between BOB finding it free and llama-server binding it). Measured with `make bench`
+(the default model, no context, quiet gate 70 ms, 12 tokens; keystroke to first chip; Apple M4 Max):
+| Transport | p50 | p95 | max |
+|---|---|---|---|
+| TCP on 127.0.0.1 (before) | 89 ms | 95 ms | 103 ms |
+| Unix socket (after) | 86 ms | 94 ms | 96 ms |
+The same within run-to-run noise. `make bench` also works again with release builds (they find llama-server only
+next to themselves since SEC-12; the target links `target/release/llama` to the sidecar folder).

@@ -61,7 +61,7 @@ feature that changes the answer.
 - Every brain shows "on this Mac", "local" (loopback endpoint) or "cloud: text leaves your Mac". Unparseable endpoints
   count as cloud. Cloud brains are never used for Ghost Text unless a connection test proves they support it and you
   pick them.
-- The built-in model server listens on `127.0.0.1` only, needs a random per-launch key (stored in a 0600 file in a
+- The built-in model server listens only on a Unix socket in a 0700 per-user folder (no network port), needs a random per-launch key (stored in a 0600 file in a
   0700 per-user directory, never on the command line) and has its web UI disabled. It is stopped when BOB quits; a
   leftover from a crash is stopped at the next launch.
 - Model files are downloaded from Hugging Face only when you press Download, and are verified with SHA-256.

@@ -5,8 +5,9 @@ What BOB protects, how, and how it is checked. Privacy (what data goes where) is
 ## Threat model in short
 - **Assets:** what you type, select and say; your profile; API keys for cloud brains.
 - **Trust boundary 1, other local processes:** the core and the helper talk over a Unix socket in a per-user 0700
-  directory (socket 0600). The built-in model server listens on 127.0.0.1 only, needs a random per-launch key (read
-  from a 0600 file, never on the command line), and has its web UI off.
+  directory (socket 0600). The built-in model server listens only on a Unix socket in that folder
+  (`llama.sock`, no TCP port that another process could take first), needs a random per-launch key (read from a
+  0600 file, never on the command line), and has its web UI off.
 - **Trust boundary 1b, the launch environment:** another process of the same user can start BOB with any
   environment variables. Release builds ignore them for every choice of program or folder (see the table).
   BOB does not check its helper's and model server's signatures before starting them: they sit inside the signed,

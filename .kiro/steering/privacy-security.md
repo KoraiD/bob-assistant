@@ -14,7 +14,9 @@ inclusion: always
 - **Redaction:** before any prompt leaves the machine, drop or redact credential-like tokens
   (`sk-`, `AKIA`, `ghp_`, JWT `eyJ`, PEM blocks, long opaque/hex tokens). Property-test this.
 - **Quiet zones:** never read or suggest in secure text fields (`AXSecureTextField`) or in apps on the blocklist.
-- **Sidecars:** bind to `127.0.0.1`, require a random per-launch API key, disable the web UI, never expose
+- **Sidecars:** listen on a Unix socket in the 0700 runtime folder (llama-server `--host <path>.sock`; a TCP port
+  found by binding and releasing it can be taken first, code review SEC-15), require a random per-launch API key,
+  disable the web UI, never expose
   tools or MCP proxies on them.
 - **Tauri:** least-privilege capabilities, strict CSP, no remote content, shell permissions scoped to exact sidecars.
 - **Clipboard:** when a paste fallback is used, restore the previous clipboard contents.

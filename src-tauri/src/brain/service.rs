@@ -212,11 +212,7 @@ impl BrainService {
             None => None,
         };
         let Some(ep) = ep else { return false };
-        let http = reqwest::Client::builder()
-            .no_proxy()
-            .redirect(reqwest::redirect::Policy::none())
-            .build()
-            .unwrap_or_default();
+        let http = sidecar::client_for(&ep.socket);
         sidecar::warm_up(&http, &ep).await;
         true
     }
@@ -236,12 +232,13 @@ impl BrainService {
                 None => None,
             }
             .ok_or(ServiceError::BuiltinNotRunning)?;
-            return Ok(HttpBrain::new(
+            return Ok(HttpBrain::over_socket(
                 BrainConfig {
                     endpoint: ep.base_url,
                     ..config
                 },
-                Some(ep.api_key),
+                ep.api_key,
+                &ep.socket,
             )?);
         }
         let key = self
