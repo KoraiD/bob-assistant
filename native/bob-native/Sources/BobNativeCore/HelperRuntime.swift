@@ -63,10 +63,8 @@ public final class HelperRuntime: @unchecked Sendable {
 
     // MARK: connected mode
 
-    /// Receives the Quit Apple Event. The helper runs from BOB.app and shares its bundle id, so macOS may
-    /// deliver an AppleScript `quit` or a logout's quit here; the core is told to quit BOB instead of this
-    /// helper quitting alone and being restarted (code review SUP-04).
-    private let quitForwarder = QuitForwarder()
+    /// The app delegate (NSApplication keeps it weakly): quit requests go to the core (code review SUP-04).
+    private var quitForwarder: QuitForwarder?
 
     private func startConnected(path: String) {
         do {
@@ -78,7 +76,9 @@ public final class HelperRuntime: @unchecked Sendable {
             )
             try client.send(NativeEvent.hello(version: BobNativeInfo.protocolVersion,
                                               pid: Int(ProcessInfo.processInfo.processIdentifier)))
-            quitForwarder.install { [weak self] in try? self?.client?.send(NativeEvent.quitRequested) }
+            let forwarder = QuitForwarder { [weak self] in try? self?.client?.send(NativeEvent.quitRequested) }
+            quitForwarder = forwarder
+            NSApplication.shared.delegate = forwarder
         } catch {
             FileHandle.standardError.write(Data("bob-native: cannot connect to core: \(error)\n".utf8))
             exit(2)

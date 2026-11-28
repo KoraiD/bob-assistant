@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 @testable import BobNativeCore
@@ -119,5 +120,16 @@ struct SeededGenerator: RandomNumberGenerator {
         z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
         z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
         return z ^ (z >> 31)
+    }
+}
+
+/// Code review SUP-04: a quit request that reaches the helper goes to the core; the helper does not end alone.
+@Suite("QuitForwarder")
+struct QuitForwarderTests {
+    @MainActor @Test func aQuitRequestIsForwardedAndTheHelperStays() {
+        var forwarded = 0
+        let forwarder = QuitForwarder { forwarded += 1 }
+        #expect(forwarder.applicationShouldTerminate(NSApplication.shared) == .terminateCancel)
+        #expect(forwarded == 1)
     }
 }

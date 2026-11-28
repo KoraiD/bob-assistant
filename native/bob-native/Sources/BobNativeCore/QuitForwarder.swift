@@ -1,19 +1,22 @@
 import AppKit
 
-/// Handles the Quit Apple Event (`kAEQuitApplication`) in place of AppKit's default, which would end only
-/// this helper (code review SUP-04). Main thread only.
-final class QuitForwarder: NSObject {
-    private var onQuit: (() -> Void)?
+/// The helper's app delegate, for one decision: a request to quit (an AppleScript `quit`, which macOS may
+/// deliver to the helper because its executable sits inside BOB.app; a logout) quits all of BOB, through the
+/// core, instead of ending only the helper, which the core would then restart (code review SUP-04). An Apple
+/// Event handler is not enough: AppKit installs its own Quit handler when it finishes launching. Every quit
+/// path goes through `applicationShouldTerminate`. The helper itself always ends with `exit`, never
+/// `terminate`, so cancelling here never blocks it. Main thread only.
+final class QuitForwarder: NSObject, NSApplicationDelegate {
+    private let onQuit: () -> Void
 
-    func install(onQuit: @escaping () -> Void) {
+    init(onQuit: @escaping () -> Void) {
         self.onQuit = onQuit
-        NSAppleEventManager.shared().setEventHandler(
-            self, andSelector: #selector(handleQuit(_:withReply:)),
-            forEventClass: AEEventClass(kCoreEventClass), andEventID: AEEventID(kAEQuitApplication))
     }
 
-    @objc private func handleQuit(_ event: NSAppleEventDescriptor, withReply reply: NSAppleEventDescriptor) {
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         FileHandle.standardError.write(Data("bob-native: quit requested; asking the core to quit BOB\n".utf8))
-        onQuit?()
+        onQuit()
+        // The core quits BOB; this helper exits when the core closes the socket.
+        return .terminateCancel
     }
 }
