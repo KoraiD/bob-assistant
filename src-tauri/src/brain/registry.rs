@@ -122,6 +122,34 @@ impl Registry {
                     "endpoint must be http or https".into(),
                 ));
             }
+            // A credential in the URL would sit in brains.json in plain text and show up in error messages;
+            // the API key field keeps it in the Keychain (code review SEC-14).
+            if !url.username().is_empty() || url.password().is_some() {
+                return Err(RegistryError::Invalid(
+                    "the endpoint must not contain a user name or password; put the key in the API key field"
+                        .into(),
+                ));
+            }
+            const KEY_PARAMS: &[&str] = &[
+                "key",
+                "api_key",
+                "apikey",
+                "api-key",
+                "token",
+                "access_token",
+                "secret",
+                "password",
+                "auth",
+            ];
+            if url
+                .query_pairs()
+                .any(|(k, _)| KEY_PARAMS.contains(&k.to_ascii_lowercase().as_str()))
+            {
+                return Err(RegistryError::Invalid(
+                    "the endpoint must not contain a key or token; put it in the API key field"
+                        .into(),
+                ));
+            }
         }
         Ok(())
     }
@@ -395,5 +423,40 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Code review SEC-14: credentials never sit in the endpoint URL.
+    #[test]
+    fn endpoints_with_credentials_are_refused() {
+        let mut r = Registry::default();
+        let brain = |id: &str, endpoint: &str| BrainConfig {
+            id: id.into(),
+            name: id.into(),
+            kind: ProviderKind::OpenAiCompatible,
+            endpoint: endpoint.into(),
+            model: None,
+            capabilities: ProviderKind::OpenAiCompatible.default_capabilities(),
+            has_api_key: false,
+            share_context: None,
+        };
+        for (i, bad) in [
+            "https://user:pass@api.example.com/v1",
+            "https://user@api.example.com/v1",
+            "https://api.example.com/v1?key=abc",
+            "https://api.example.com/v1?Api_Key=abc",
+            "https://api.example.com/v1?x=1&access_token=abc",
+        ]
+        .iter()
+        .enumerate()
+        {
+            assert!(r.add(brain(&format!("bad{i}"), bad)).is_err(), "{bad}");
+        }
+        assert!(r
+            .add(brain(
+                "ok",
+                "https://api.example.com/v1?api-version=2024-06-01"
+            ))
+            .is_ok());
+        assert!(r.add(brain("local", "http://127.0.0.1:11434")).is_ok());
     }
 }

@@ -5,6 +5,8 @@ All notable changes to BOB. The format follows [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 ### Security
+- A brain endpoint with a password or key in its address is refused; the API key field keeps keys in the
+  Keychain instead of the settings file.
 - More apps are quiet by default: the KeePassXC, Enpass, LastPass and Proton Pass password managers and the Hyper
   and Tabby terminals.
 - AI agents (MCP) no longer get your personal context (profile notes, remembered phrases, window title, screen

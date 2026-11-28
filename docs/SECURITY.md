@@ -25,6 +25,7 @@ What BOB protects, how, and how it is checked. Privacy (what data goes where) is
 |---|---|
 | API keys only in the macOS Keychain, never in files, logs or `Debug` output | `brain/secrets.rs`, `brain/service.rs`, `brain/client.rs` tests |
 | API keys are never sent over plain http to a server outside this Mac (and the form says why) | `HttpBrain::new`, `validateDraft` |
+| Brain endpoints may not carry credentials (a user name or password, or a `key`/`token`-style query parameter): they would sit in brains.json in plain text | `Registry::validate` (test) |
 | Loopback brains bypass system proxies; cloud brains may use them | `HttpBrain::new` |
 | Brain requests never follow redirects (a server on this Mac could otherwise forward your text to any address without the cloud rules); a redirect is shown as an error. Model downloads do follow them, to Hugging Face's CDN, and are SHA-256 verified | `HttpBrain::new`, sidecar clients (test with a server answering 307) |
 | While the cursor is inside a word that may be the start of a credential (a known key prefix, or 6+ characters mixing letters and digits), a cloud Ghost brain gets no request; once the word ends, redaction decides. Limit: a finished token without a known prefix is recognized only from 32 characters, so a short password typed into a document still reaches a cloud Ghost brain | `redact::unfinished_secret`, `ghost/engine.rs` (simulator: `sim::settings`) |
