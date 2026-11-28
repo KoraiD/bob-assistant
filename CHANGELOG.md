@@ -31,8 +31,8 @@ All notable changes to BOB. The format follows [Keep a Changelog](https://keepac
 - Redaction also finds keys glued to other text by punctuation (CSV, tables, code, quotes) and long lowercase
   tokens that mix letters and digits, such as UUIDs.
 ### Fixed
-- Quitting BOB from outside (AppleScript `quit`, logging out) quits all of BOB. Before, only its helper quit and
-  was started again.
+- A Quit sent to BOB's helper (`tell application id "dev.bob.assistant.native" to quit`, or a logout) quits all
+  of BOB instead of only the helper.
 - Model downloads: Cancel works on a stalled connection, a download that receives nothing for 30 seconds stops
   (try again to resume it), and downloads use the system proxy.
 - A timed pause ("for an hour", "until tomorrow") ends on time for Ghost Text even when the Mac slept in
