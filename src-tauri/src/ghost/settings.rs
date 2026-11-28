@@ -20,10 +20,18 @@ pub const DEFAULT_QUIET: &[(&str, &str)] = &[
     ("net.kovidgoyal.kitty", "kitty"),
     ("org.alacritty", "Alacritty"),
     ("com.github.wez.wezterm", "WezTerm"),
+    // Code review SEC-08: more terminals and password managers (their search and note fields are not secure
+    // fields). Proton Pass from its package listing, Enpass from its Intune guide.
+    ("co.zeit.hyper", "Hyper"),
+    ("org.tabby", "Tabby"),
     ("com.1password.1password", "1Password"),
     ("com.agilebits.onepassword7", "1Password 7"),
     ("com.bitwarden.desktop", "Bitwarden"),
     ("com.apple.Passwords", "Passwords"),
+    ("org.keepassxc.keepassxc", "KeePassXC"),
+    ("in.sinew.Enpass-Desktop", "Enpass"),
+    ("com.lastpass.LastPass", "LastPass"),
+    ("me.proton.pass.electron", "Proton Pass"),
     ("com.apple.keychainaccess", "Keychain Access"),
     ("dev.bob.assistant", "BOB"),
 ];
@@ -283,6 +291,24 @@ mod tests {
             ids.dedup();
             prop_assert_eq!(ids.len(), n);
             for (id, q) in expected { prop_assert_eq!(s.is_quiet(&id), q); }
+        }
+    }
+
+    /// Code review SEC-08: common terminals and password managers are quiet by default.
+    #[test]
+    fn password_managers_and_terminals_are_quiet_by_default() {
+        let s = GhostSettings::default();
+        for id in [
+            "org.keepassxc.keepassxc",
+            "in.sinew.Enpass-Desktop",
+            "com.lastpass.LastPass",
+            "me.proton.pass.electron",
+            "co.zeit.hyper",
+            "org.tabby",
+            "com.1password.1password",
+            "com.apple.Terminal",
+        ] {
+            assert!(s.is_quiet(id), "{id}");
         }
     }
 }

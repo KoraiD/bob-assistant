@@ -77,8 +77,9 @@ BOB does not read or suggest in secure text fields, when no caret position is kn
 Prompts are redacted before they leave the engine, even for the local brain.
 
 Quiet apps get no suggestions and no text from them reaches any brain. The defaults are terminals (Terminal, iTerm, Warp,
-Ghostty, kitty, Alacritty, WezTerm), password managers (1Password, Bitwarden, Passwords, Keychain Access) and BOB
-itself; the Ghost card lists them with the apps you used recently, and
+Ghostty, kitty, Alacritty, WezTerm, Hyper, Tabby), password managers (1Password, Bitwarden, Passwords, Keychain
+Access, KeePassXC, Enpass, LastPass, Proton Pass) and BOB itself (a saved list keeps your own choices; new defaults
+reach it when you reset the list); the Ghost card lists them with the apps you used recently, and
 one switch per app adds or removes it. Changes apply at once, including to a suggestion already on screen.
 
 ## Screen context

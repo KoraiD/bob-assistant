@@ -5,6 +5,8 @@ All notable changes to BOB. The format follows [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 ### Security
+- More apps are quiet by default: the KeePassXC, Enpass, LastPass and Proton Pass password managers and the Hyper
+  and Tabby terminals.
 - AI agents (MCP) no longer get your personal context (profile notes, remembered phrases, window title, screen
   or copied text) in their prompts. An agent, or a web page steering it, could otherwise collect it through the
   answers.
