@@ -421,6 +421,15 @@ pub fn accept_word(chip: &str) -> (String, String) {
     if chip[split..].trim().is_empty() {
         return (chip.to_string(), String::new());
     }
+    // Such a suggestion carries its spaces after each word, not before ("later latest " before "a"), so
+    // each word goes with the space after it and the text never reads "latera" in between.
+    if chip.ends_with(char::is_whitespace) {
+        let after = chip[split..].len() - chip[split..].trim_start().len();
+        return (
+            chip[..split + after].to_string(),
+            chip[split + after..].to_string(),
+        );
+    }
     (chip[..split].to_string(), chip[split..].to_string())
 }
 
@@ -752,7 +761,11 @@ mod tests {
     #[test]
     fn tab_keeps_the_space_a_gap_suggestion_owns() {
         assert_eq!(accept_word("latest "), ("latest ".into(), String::new()));
-        assert_eq!(accept_word(" next one "), (" next".into(), " one ".into()));
+        assert_eq!(accept_word(" next one "), (" next ".into(), "one ".into()));
+        assert_eq!(
+            accept_word("later latest "),
+            ("later ".into(), "latest ".into())
+        );
         assert_eq!(accept_word(" you as"), (" you".into(), " as".into()));
     }
 

@@ -1027,7 +1027,7 @@ impl Engine {
         }
         match key {
             Key::Tab => {
-                let (word, _) = chip::accept_word(&visible);
+                let (word, rest) = chip::accept_word(&visible);
                 self.stat(|s| s.accepted_words += 1);
                 let n = crate::usage::words(&word);
                 crate::usage::record(|d| {
@@ -1035,9 +1035,13 @@ impl Engine {
                     d.ghost_words += n;
                 });
                 self.remember_phrase(&word);
-                // The chip stays; the text event caused by the insertion advances it (typing-through).
+                // The chip stays; the text event caused by the insertion advances it (typing-through). After
+                // its last word nothing is left to show, so it goes at once instead of waiting for the app.
                 self.predict(format!("{base}{}", engine_text(&word)));
                 self.sink.send(CoreCommand::InsertText { text: word });
+                if rest.trim().is_empty() {
+                    self.hide();
+                }
             }
             Key::ShiftTab => {
                 // Code review GT-14: take what the user saw, finishing its last word, not words that streamed in after
@@ -1052,6 +1056,7 @@ impl Engine {
                 self.remember_phrase(&visible);
                 self.predict(format!("{base}{}", engine_text(&visible)));
                 self.sink.send(CoreCommand::InsertText { text: visible });
+                self.hide();
             }
             Key::Escape => {
                 self.stat(|s| s.dismissed += 1);
@@ -1583,11 +1588,16 @@ mod tests {
             shown: None,
         });
         settle(50).await;
+        // Nothing is left to show: the chip goes at once, and so does key capture.
         assert_eq!(
             rec.take(),
-            vec![CoreCommand::InsertText {
-                text: " dog.".into()
-            }]
+            vec![
+                CoreCommand::InsertText {
+                    text: " dog.".into()
+                },
+                CoreCommand::HideChip,
+                CoreCommand::CaptureKeys { active: false },
+            ]
         );
         assert_eq!((g.stats().accepted_words, g.stats().accepted_all), (1, 1));
     }

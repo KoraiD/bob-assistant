@@ -953,6 +953,10 @@ impl World {
             // The engine gave a swallowed key back (code review GT-17): it reaches the app like any key.
             CoreCommand::PostKey { key } => {
                 self.note("helper", format!("gives {key:?} back to the app"));
+                // The engine did not act on this key: it inserts nothing.
+                if let Some(i) = self.accepts.iter().rposition(|a| a.key == key) {
+                    self.accepts.remove(i);
+                }
                 if key == Key::Tab {
                     self.push(
                         INPUT,

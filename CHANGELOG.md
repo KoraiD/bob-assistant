@@ -29,6 +29,8 @@ All notable changes to BOB. The format follows [Keep a Changelog](https://keepac
 - Redaction also finds keys glued to other text by punctuation (CSV, tables, code, quotes) and long lowercase
   tokens that mix letters and digits, such as UUIDs.
 ### Fixed
+- Ghost Text: a suggestion disappears as soon as its last word is taken, and Tab on a suggestion inside a
+  sentence takes each word with its space.
 - Ghost Text now works in an app that comes to the front while it is still launching (a new TextEdit or Mail
   window); before, suggestions only started after switching away and back.
 - Ghost Text: an accepted suggestion no longer waits for the phrase memory to be written to disk (5.6 ms
