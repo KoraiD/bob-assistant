@@ -117,6 +117,11 @@ pub fn installed_path(dir: &Path, m: &ModelEntry) -> PathBuf {
     dir.join(m.file)
 }
 
+/// A download that receives nothing for this long fails (it can be resumed) (code review BR-02).
+pub const STALL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+/// How often Cancel is checked while no data arrives.
+const CANCEL_POLL: std::time::Duration = std::time::Duration::from_millis(250);
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Progress {
     pub downloaded: u64,
@@ -239,11 +244,33 @@ pub async fn download(
         downloaded: have,
         total: spec.size,
     });
-    while let Some(chunk) = stream.next().await {
+    let mut idle = std::time::Duration::ZERO;
+    loop {
+        // Cancel and a stalled connection are noticed even when no data arrives (code review BR-02).
+        let chunk = match tokio::time::timeout(CANCEL_POLL, stream.next()).await {
+            Ok(Some(chunk)) => {
+                idle = std::time::Duration::ZERO;
+                Some(chunk)
+            }
+            Ok(None) => break,
+            Err(_) => {
+                idle += CANCEL_POLL;
+                None
+            }
+        };
         if cancelled() {
             file.flush().await.map_err(io)?;
             return Err(DownloadError::Cancelled);
         }
+        let Some(chunk) = chunk else {
+            if idle >= STALL_TIMEOUT {
+                file.flush().await.map_err(io)?;
+                return Err(DownloadError::Network(
+                    "the download stalled; try again to resume it".into(),
+                ));
+            }
+            continue;
+        };
         let bytes = chunk.map_err(|e| DownloadError::Network(e.to_string()))?;
         if have + bytes.len() as u64 > spec.size {
             drop(file);
@@ -728,6 +755,43 @@ mod tests {
             .await,
             Err(DownloadError::Http(404))
         );
+    }
+
+    /// Code review BR-02: Cancel works while the server sends nothing.
+    #[tokio::test]
+    async fn cancel_works_on_a_stalled_download() {
+        let data = content(1000);
+        let first = data[..100].to_vec();
+        let server = TestServer::start(move |_| {
+            Response::new(200)
+                .body(first.clone())
+                .chunk_after(Duration::from_secs(20), vec![0u8; 900])
+        })
+        .await;
+        let dir = tmpdir("stall");
+        let spec = DownloadSpec {
+            url: server.base.clone(),
+            size: data.len() as u64,
+            sha256: sha(&data),
+        };
+        let started = std::time::Instant::now();
+        let res = download(
+            &reqwest::Client::new(),
+            &spec,
+            &dir.join("m.gguf"),
+            |_| {},
+            move || started.elapsed() > Duration::from_millis(300),
+        )
+        .await;
+        assert_eq!(res, Err(DownloadError::Cancelled));
+        assert!(
+            started.elapsed() < Duration::from_secs(2),
+            "{:?}",
+            started.elapsed()
+        );
+        // The partial file stays for a later resume.
+        assert!(dir.join("m.gguf.part").exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Code review SEC-13: verified once, trusted while unchanged, checked again after any write.

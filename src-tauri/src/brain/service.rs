@@ -95,8 +95,11 @@ impl BrainService {
             sidecar: Mutex::new(None),
             builtin_model: Mutex::new(None),
             downloading: Mutex::new(vec![]),
+            // Model downloads go to Hugging Face: through the system proxy when there is one (code review
+            // BR-03), with timeouts so a dead connection fails instead of hanging (BR-02).
             http: reqwest::Client::builder()
-                .no_proxy()
+                .connect_timeout(Duration::from_secs(15))
+                .read_timeout(models::STALL_TIMEOUT)
                 .build()
                 .unwrap_or_default(),
         }

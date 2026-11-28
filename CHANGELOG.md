@@ -29,6 +29,8 @@ All notable changes to BOB. The format follows [Keep a Changelog](https://keepac
 - Redaction also finds keys glued to other text by punctuation (CSV, tables, code, quotes) and long lowercase
   tokens that mix letters and digits, such as UUIDs.
 ### Fixed
+- Model downloads: Cancel works on a stalled connection, a download that receives nothing for 30 seconds stops
+  (try again to resume it), and downloads use the system proxy.
 - A timed pause ("for an hour", "until tomorrow") ends on time for Ghost Text even when the Mac slept in
   between. Before, Ghost Text could stay paused for hours after the menu bar said BOB runs.
 - Selection Actions never replace text with an answer that was cut off at the brain's length limit; BOB says
