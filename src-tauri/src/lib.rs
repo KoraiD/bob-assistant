@@ -39,7 +39,7 @@ pub mod usage;
 
 use app_info::AppInfo;
 use native_ipc::{Bridge, BridgeStatus};
-use protocol::{CoreCommand, MicStatus};
+use protocol::{CoreCommand, MicStatus, NativeEvent};
 use std::sync::Mutex;
 use supervisor::{Backoff, Supervisor};
 use tauri::{
@@ -235,6 +235,21 @@ fn start_native_bridge(
             // Text, focus and key events drive Ghost Text; they never go to the UI.
             if to.ghost {
                 ghost.native(event.clone());
+            }
+            // At the default level the log says that the helper connected and what it may do (code review
+            // LOG-01: a run with no suggestions could not be explained from the log).
+            match event {
+                NativeEvent::Hello { version, pid } => {
+                    log::info!("helper connected: protocol {version}, pid {pid}")
+                }
+                NativeEvent::Permissions {
+                    accessibility,
+                    microphone,
+                    screen_recording,
+                } => log::info!(
+                    "helper permissions: accessibility {accessibility}, microphone {microphone:?}, screen recording {screen_recording}"
+                ),
+                _ => {}
             }
             // Only status-relevant events reach the UI; typed text never leaves the engine path.
             if to.status {

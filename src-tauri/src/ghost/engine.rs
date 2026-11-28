@@ -526,6 +526,7 @@ pub fn spawn_ctx(
         first_chip_pending: None,
         predicted: None,
         drawn_for: 0,
+        quiet_reason: None,
         sideways_since: None,
         dismissed_typos: Default::default(),
     };
@@ -559,11 +560,16 @@ struct Engine {
     predicted: Option<Prediction>,
     /// Length of the text before the caret that the drawn chip follows.
     drawn_for: usize,
+    /// Why Ghost Text is quiet, as last logged (code review LOG-01).
+    quiet_reason: Option<&'static str>,
     /// Since when the caret has moved while the text stayed the same.
     sideways_since: Option<Instant>,
     /// Words whose fix the user dismissed with Esc (this session only).
     dismissed_typos: std::collections::HashSet<String>,
 }
+
+/// Whether "no brain is ready" was logged since a brain last answered (code review LOG-01).
+static NO_BRAIN_LOGGED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// How long a stale text event after an insertion is ignored before BOB believes the app.
 pub const STALE_WINDOW: Duration = Duration::from_millis(500);
@@ -917,17 +923,31 @@ impl Engine {
         let Some(caret) = caret
             .filter(|_| !secure && selection_len == 0 && self.enabled && !self.paused && !quiet)
         else {
-            log::trace!(
-                "ghost: quiet (secure={secure} selection={selection_len} enabled={} paused={} quiet_app={quiet} caret={})",
-                self.enabled,
-                self.paused,
-                caret.is_some()
-            );
+            // Once per change of reason at debug level, so a run without suggestions can be explained from
+            // the log without logging every keystroke (code review LOG-01). Never the text.
+            let reason = if secure {
+                "password field"
+            } else if !self.enabled {
+                "Ghost Text is off"
+            } else if self.paused {
+                "BOB is paused"
+            } else if quiet {
+                "quiet app"
+            } else if selection_len > 0 {
+                "text is selected"
+            } else {
+                "no caret position"
+            };
+            if self.quiet_reason != Some(reason) {
+                self.quiet_reason = Some(reason);
+                log::debug!("ghost: no suggestions in {app}: {reason}");
+            }
             self.hide();
             self.cancel();
             self.ctx = None;
             return;
         };
+        self.quiet_reason = None;
         // The app's own completion list (Slack mentions, channels, emoji, slash commands) owns Tab.
         if chip::in_app_autocomplete(&before) {
             log::trace!("ghost: the app's own completion owns Tab");
@@ -1239,8 +1259,17 @@ impl Engine {
                 let _ = tx.send(Input::Done { generation, error });
             };
             let brain = match brains.resolve_role(Role::Ghost).await {
-                Ok(b) => b,
-                Err(_) => return send_done(None), // Ghost is off or the built-in brain is asleep
+                Ok(b) => {
+                    NO_BRAIN_LOGGED.store(false, std::sync::atomic::Ordering::Relaxed);
+                    b
+                }
+                Err(_) => {
+                    // Ghost is off or the built-in brain is asleep: said once, not at every pause (LOG-01).
+                    if !NO_BRAIN_LOGGED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                        log::info!("ghost: no brain is ready for Ghost Text, so no suggestions are asked for");
+                    }
+                    return send_done(None);
+                }
             };
             if !brain.config.capabilities.ghost {
                 return send_done(None);
@@ -2030,6 +2059,29 @@ mod tests {
             "GT-3/GT-4: no prompt may be sent from a quiet zone"
         );
         assert!(rec.chips().is_empty());
+    }
+
+    /// Code review LOG-01: why Ghost Text stays quiet is logged once per change, never the text.
+    #[tokio::test]
+    async fn quiet_reasons_are_logged_once_per_change() {
+        crate::logging::capture::start();
+        let (g, _rec, _server, _root) = setup(&[" x"], Duration::ZERO).await;
+        let secure = |t: &str| NativeEvent::TextState {
+            app_bundle_id: "dev.test.quiet-log".into(),
+            secure: true,
+            before_caret: t.into(),
+            selection_len: 0,
+            caret: Some(CARET),
+        };
+        for t in ["Qz8pw1", "Qz8pw12", "Qz8pw123"] {
+            g.native(secure(t));
+        }
+        settle(30).await;
+        let lines = crate::logging::capture::find(
+            "ghost: no suggestions in dev.test.quiet-log: password field",
+        );
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        assert!(crate::logging::capture::find("Qz8pw").is_empty());
     }
 
     #[tokio::test]
