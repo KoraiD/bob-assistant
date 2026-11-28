@@ -356,3 +356,14 @@ Two 20-minute Test Bench runs (`make test-bench`, profiles plain, smart quotes a
 | seed 7101 | fake | 3,567 | 1,496 | 606 (565) | 14.0 | accept_mismatch 38, chip_after_escape 9, text_mismatch 3 |
 | seed 7102 | built-in model | 3,849 | 1,425 | 803 (758) | 15.3 | accept_mismatch 42, chip_after_escape 9, text_mismatch 8 |
 `scripts/test-bench.sh` now refuses a dev app that is older than the code.
+
+## Test Bench after Batch B (2026-11-28)
+| Run | Brain | Keys | Suggestions | Accepts (as expected) | Findings per 1000 keys | By kind |
+|---|---|---|---|---|---|---|
+| seed 7201, 3 min, BOB started first (GT-12) | fake | 612 | 256 | 106 (101) | 13.1 | accept_mismatch 5, chip_not_following 3 |
+| seed 7101, 20 min | fake | 3,600 | 1,479 | 622 (616) | 6.4 (14.0 before) | accept_mismatch 5 (38), chip_after_escape 2 (9), chip_not_following 11 (0), text_mismatch 5 (3) |
+GT-12 is fixed in a real app: with BOB started first, the bench got 256 suggestions in 3 minutes; the build before
+Batch B got none. `chip_not_following` was new: in the late editor a report that was behind BOB's prediction was
+ignored entirely, so while the user kept typing the chip was not redrawn until a pause. A late report that is
+further along now redraws the chip with what follows the newest prediction (engine test
+`late_reports_move_the_chip_forward_but_never_back`); the soak is unchanged.

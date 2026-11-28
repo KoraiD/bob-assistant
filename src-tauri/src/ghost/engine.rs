@@ -517,6 +517,7 @@ pub fn spawn_ctx(
         capturing: false,
         first_chip_pending: None,
         predicted: None,
+        drawn_for: 0,
         sideways_since: None,
         dismissed_typos: Default::default(),
     };
@@ -548,6 +549,8 @@ struct Engine {
     /// What is before the caret while Accessibility is behind: BOB's insertions and the user's keys since
     /// the last report that matched (code review GT-01, GT-04).
     predicted: Option<Prediction>,
+    /// Length of the text before the caret that the drawn chip follows.
+    drawn_for: usize,
     /// Since when the caret has moved while the text stayed the same.
     sideways_since: Option<Instant>,
     /// Words whose fix the user dismissed with Esc (this session only).
@@ -845,7 +848,8 @@ impl Engine {
                     TypeThrough::Advance(rest) => rest,
                     TypeThrough::Exhausted | TypeThrough::Diverged => return,
                 };
-                self.show(Chip { text, before, fix }, caret, visible);
+                let drawn_for = base.as_ref().map_or(0, String::len);
+                self.show(Chip { text, before, fix }, caret, visible, drawn_for);
             }
             Input::Done { generation, error } => {
                 log::trace!("ghost: request {generation} done");
@@ -875,7 +879,26 @@ impl Engine {
         // re-reads shortly after every change) instead of acting on the old text (GT-01, GT-04).
         if let Some(p) = &self.predicted {
             if !secure && p.is_late(&before) {
-                log::trace!("ghost: late text report ignored");
+                // Still behind, but further along than what the chip was drawn for: redraw it at this caret with
+                // what follows the newest prediction (what Tab would insert). An editor that stays behind while
+                // the user keeps typing would otherwise freeze the chip until the user pauses (Test Bench, late
+                // editor). Never for an older report (code review GT-03).
+                let newest = p.newest().to_string();
+                if let (Some(chip), Some(caret)) = (self.chip.clone(), caret) {
+                    if before.len() > self.drawn_for {
+                        if let Some(typed) = newest.strip_prefix(chip.before.as_str()) {
+                            if let TypeThrough::Advance(rest) =
+                                chip::type_through(&chip.text, typed)
+                            {
+                                if let Some(c) = self.ctx.as_mut() {
+                                    c.caret = caret;
+                                }
+                                self.show(chip, caret, rest, before.len());
+                            }
+                        }
+                    }
+                }
+                log::trace!("ghost: late text report");
                 return;
             }
             self.predicted = None;
@@ -948,7 +971,7 @@ impl Engine {
                         }
                         // Keep the original anchor text so later keystrokes compare against it;
                         // display only what is left.
-                        self.show(chip, caret, rest);
+                        self.show(chip, caret, rest, before.len());
                         return;
                     }
                     TypeThrough::Exhausted | TypeThrough::Diverged => {}
@@ -1118,8 +1141,9 @@ impl Engine {
 
     /// Record `chip` as current and display `visible` (the chip minus anything already typed through).
     /// Every call repaints, so a chip that grows token by token reaches the screen each time.
-    fn show(&mut self, chip: Chip, caret: Rect, visible: String) {
+    fn show(&mut self, chip: Chip, caret: Rect, visible: String, drawn_for: usize) {
         self.chip = Some(chip);
+        self.drawn_for = drawn_for;
         if !self.capturing {
             self.capturing = true;
             self.sink.send(CoreCommand::CaptureKeys { active: true });
@@ -1600,6 +1624,41 @@ mod tests {
             ]
         );
         assert_eq!((g.stats().accepted_words, g.stats().accepted_all), (1, 1));
+    }
+
+    /// An editor that stays behind while the user types (Test Bench, late editor): a late report that is
+    /// further along redraws the chip with what follows the newest text; an older one never does (GT-03).
+    #[tokio::test]
+    async fn late_reports_move_the_chip_forward_but_never_back() {
+        let (g, rec, _server, _root) = setup(&[" you as soon"], Duration::ZERO).await;
+        g.native(text("back to"));
+        settle(300).await;
+        rec.take();
+        g.native(NativeEvent::Key {
+            key: Key::Tab,
+            shown: None,
+        });
+        for c in [" ", "a"] {
+            g.native(NativeEvent::Edit {
+                kind: EditKind::Type,
+                text: Some(c.into()),
+            });
+        }
+        settle(20).await;
+        assert_eq!(
+            rec.take(),
+            vec![CoreCommand::InsertText {
+                text: " you".into()
+            }]
+        );
+        // The app reports the state before the Tab again: nothing is redrawn.
+        g.native(text("back to"));
+        settle(20).await;
+        assert!(rec.chips().is_empty(), "{:?}", rec.chips());
+        // It reports the insertion but not the typed keys yet: the chip moves on to what is left.
+        g.native(text("back to you"));
+        settle(20).await;
+        assert_eq!(rec.chips(), vec!["s soon".to_string()]);
     }
 
     fn text_caret(before: &str, x: f64) -> NativeEvent {
