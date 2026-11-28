@@ -743,10 +743,13 @@ async fn run_checked(
             }
             // Still wrong: translate the first answer. Small models do one thing at a time well, and
             // Translate is that one thing.
-            let translate = actions::menu(&Default::default(), name)
+            // The built-in menu always has Translate; without it, the first answer stands (code review Q-13).
+            let Some(translate) = actions::menu(&Default::default(), name)
                 .into_iter()
                 .find(|a| a.sets_language)
-                .expect("the menu has Translate");
+            else {
+                return Ok(first);
+            };
             let third = run_action(brains, context, &translate, &first, previews, None).await?;
             Ok(if languages::detect_strong(&third) == Some(want) {
                 third
