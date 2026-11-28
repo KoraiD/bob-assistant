@@ -242,20 +242,23 @@ pub fn set_pause(app: &AppHandle, how: Option<PauseFor>) -> PauseView {
     );
     if let Some(until) = view.until {
         let (app, pause) = (app.clone(), pause.clone());
-        std::thread::spawn(move || {
+        // Checked against the wall clock at least every 30 s (code review PAUSE-01: one long sleep stopped
+        // while the Mac slept, and Ghost Text stayed paused hours after the menu said BOB runs).
+        std::thread::spawn(move || loop {
             let now = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map(|d| d.as_secs())
                 .unwrap_or(until);
-            std::thread::sleep(std::time::Duration::from_secs(
-                until.saturating_sub(now) + 1,
-            ));
-            // Only if this pause is still the one in effect and has now expired.
-            if !pause.is_paused() {
-                if let Some(g) = app.try_state::<GhostHandle>() {
-                    g.set_paused(false);
+            match crate::pause::tick(until, &pause.view(), now) {
+                crate::pause::Tick::Wait(d) => std::thread::sleep(d),
+                crate::pause::Tick::Over => {
+                    if let Some(g) = app.try_state::<GhostHandle>() {
+                        g.set_paused(false);
+                    }
+                    changed(&app);
+                    break;
                 }
-                changed(&app);
+                crate::pause::Tick::Replaced => break,
             }
         });
     }

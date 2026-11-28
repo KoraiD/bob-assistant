@@ -29,6 +29,8 @@ All notable changes to BOB. The format follows [Keep a Changelog](https://keepac
 - Redaction also finds keys glued to other text by punctuation (CSV, tables, code, quotes) and long lowercase
   tokens that mix letters and digits, such as UUIDs.
 ### Fixed
+- A timed pause ("for an hour", "until tomorrow") ends on time for Ghost Text even when the Mac slept in
+  between. Before, Ghost Text could stay paused for hours after the menu bar said BOB runs.
 - Selection Actions never replace text with an answer that was cut off at the brain's length limit; BOB says
   so instead. BOB's own brain refuses selections over 3,000 characters up front, and long selections in
   languages like Hungarian get enough room for their rewrite.

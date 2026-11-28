@@ -155,6 +155,33 @@ impl Pause {
     }
 }
 
+/// Longest wait between two checks of a timed pause (code review PAUSE-01).
+pub const TICK_MAX: Duration = Duration::from_secs(30);
+
+/// What the timer of a pause that ends at `until` does next.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tick {
+    /// Still paused: check again after this long.
+    Wait(Duration),
+    /// The pause is over (expired, or resumed by the user): Ghost Text resumes too.
+    Over,
+    /// Another pause replaced this one; its own timer takes over.
+    Replaced,
+}
+
+/// The timer's decision at wall-clock time `now`. It never sleeps longer than [`TICK_MAX`]: the monotonic
+/// clock stops while the Mac sleeps, so one long sleep would end hours late (code review PAUSE-01).
+pub fn tick(until: u64, current: &PauseView, now: u64) -> Tick {
+    if !current.paused {
+        return Tick::Over;
+    }
+    if current.until != Some(until) {
+        return Tick::Replaced;
+    }
+    let left = Duration::from_secs(until.saturating_sub(now).max(1));
+    Tick::Wait(left.min(TICK_MAX))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -170,6 +197,38 @@ mod tests {
         assert_eq!(p.pause(PauseFor::Indefinitely).until, None);
         assert!(p.is_paused());
         assert!(!p.resume().paused);
+    }
+
+    /// Code review PAUSE-01: the timer checks the wall clock at least every 30 s, so a pause that ended
+    /// while the Mac slept is over within 30 s of waking.
+    #[test]
+    fn a_pause_timer_follows_the_wall_clock() {
+        let until = 1_000_000;
+        let paused = PauseView {
+            paused: true,
+            until: Some(until),
+        };
+        assert_eq!(tick(until, &paused, until - 7200), Tick::Wait(TICK_MAX));
+        assert_eq!(
+            tick(until, &paused, until - 5),
+            Tick::Wait(Duration::from_secs(5))
+        );
+        // The lid was closed past the end: the wall clock jumped, and the next check ends the pause.
+        let expired = PauseView {
+            paused: false,
+            until: None,
+        };
+        assert_eq!(tick(until, &expired, until + 30_000), Tick::Over);
+        let replaced = PauseView {
+            paused: true,
+            until: Some(until + 3600),
+        };
+        assert_eq!(tick(until, &replaced, until - 10), Tick::Replaced);
+        let indefinite = PauseView {
+            paused: true,
+            until: None,
+        };
+        assert_eq!(tick(until, &indefinite, until - 10), Tick::Replaced);
     }
 
     #[test]
