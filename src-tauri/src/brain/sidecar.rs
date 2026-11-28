@@ -615,6 +615,9 @@ mod tests {
     /// `crash_after_ready`: exit 0.5 s after the first successful `/health`. Tying the crash to readiness
     /// (not to launch time) keeps the test valid on slow CI runners, where Python start-up alone can exceed
     /// a fixed timer (seen on GitHub Actions: every attempt died before becoming healthy).
+    /// How long the fake server may take to become healthy; the tests check behaviour, not speed.
+    const FAKE_START: Duration = Duration::from_secs(60);
+
     fn fake_server(dir: &Path, crash_after_ready: bool) -> PathBuf {
         let launches = dir.join("launches");
         let script = dir.join("fake-llama-server");
@@ -699,11 +702,12 @@ S(sock, H).serve_forever()
         let bin = fake_server(&dir, false);
         let mut s = Sidecar::start(
             cfg(bin, model, dir.join("rt")),
-            Duration::from_secs(10),
+            // Generous: a cold CI runner once needed over 15 s to start Python (code review TEST-08).
+            FAKE_START,
             Backoff::default(),
         )
         .unwrap();
-        let ep = s.ready(Duration::from_secs(15)).await.unwrap();
+        let ep = s.ready(FAKE_START * 2).await.unwrap();
         // Code review SEC-15: a Unix socket in the private runtime folder, no TCP port.
         assert_eq!(ep.base_url, "http://localhost");
         assert_eq!(ep.socket, dir.join("rt").join(SOCKET_FILE));
@@ -780,11 +784,12 @@ S(sock, H).serve_forever()
         };
         let mut s = Sidecar::start(
             cfg(bin, model, dir.join("rt")),
-            Duration::from_secs(10),
+            // Generous: a cold CI runner once needed over 15 s to start Python (code review TEST-08).
+            FAKE_START,
             fast,
         )
         .unwrap();
-        s.ready(Duration::from_secs(15)).await.unwrap();
+        s.ready(FAKE_START * 2).await.unwrap();
         let deadline = Instant::now() + Duration::from_secs(20);
         while launches(&dir) < 2 {
             assert!(
