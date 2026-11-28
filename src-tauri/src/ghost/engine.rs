@@ -2152,8 +2152,15 @@ mod tests {
     #[ignore = "needs the real llama-server binary and a GGUF model"]
     async fn real_ghost_pipeline_quality_and_latency() {
         use crate::brain::sidecar;
-        let model =
-            std::path::PathBuf::from(std::env::var("BOB_TEST_MODEL").expect("set BOB_TEST_MODEL"));
+        // Skip, not fail, without a model or the server (code review TEST-04).
+        let Some(model) = std::env::var_os("BOB_TEST_MODEL").map(std::path::PathBuf::from) else {
+            eprintln!("SKIPPED: set BOB_TEST_MODEL=/path/to/model.gguf");
+            return;
+        };
+        if sidecar::locate_binary().is_none() {
+            eprintln!("SKIPPED: run `make sidecars` first");
+            return;
+        }
         let root = std::env::temp_dir().join(format!("bob-real-ghost-{}", std::process::id()));
         let data = root.join("d");
         std::fs::create_dir_all(data.join("models")).unwrap();
@@ -2163,10 +2170,6 @@ mod tests {
         if std::fs::hard_link(&model, &link).is_err() {
             std::fs::copy(&model, &link).unwrap();
         }
-        assert!(
-            sidecar::locate_binary().is_some(),
-            "run `make sidecars` first"
-        );
         let svc = Arc::new(BrainService::new(
             root.join("c"),
             data,

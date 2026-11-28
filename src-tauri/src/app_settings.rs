@@ -257,6 +257,12 @@ mod tests {
     #[test]
     #[ignore]
     fn login_item_round_trip() {
+        // Changes the real login item (macOS may show a Background Items notice): only on request
+        // (code review TEST-03), not with every `--ignored` run.
+        if std::env::var_os("BOB_SYSTEM_TESTS").is_none() {
+            eprintln!("SKIPPED: set BOB_SYSTEM_TESTS=1 to change the real login item");
+            return;
+        }
         let before = login_item();
         assert_eq!(set_login_item(true).unwrap(), LoginItem::Enabled);
         assert_eq!(set_login_item(false).unwrap(), LoginItem::Disabled);

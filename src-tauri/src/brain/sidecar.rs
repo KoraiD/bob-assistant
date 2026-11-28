@@ -716,8 +716,12 @@ http.server.HTTPServer(("127.0.0.1", port), H).serve_forever()
         use crate::brain::client::HttpBrain;
         use crate::brain::{registry, BrainConfig, CompletionRequest};
         use futures_util::StreamExt;
-        let bin = locate_binary().expect("run `make sidecars` first");
-        let model = PathBuf::from(std::env::var("BOB_TEST_MODEL").expect("set BOB_TEST_MODEL"));
+        // Skip, not fail, without the binary or a model (code review TEST-04).
+        let (Some(bin), Some(model)) = (locate_binary(), std::env::var_os("BOB_TEST_MODEL")) else {
+            eprintln!("SKIPPED: needs `make sidecars` and BOB_TEST_MODEL=/path/to/model.gguf");
+            return;
+        };
+        let model = PathBuf::from(model);
         let rt = std::env::temp_dir().join(format!("bob-real-{}", std::process::id()));
         let mut s = Sidecar::start(
             cfg(bin, model, rt),

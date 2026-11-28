@@ -108,10 +108,15 @@ mod tests {
     }
 
     /// Touches the real login Keychain, which can show a system prompt. Run manually:
-    /// `cargo test keychain_round_trip -- --ignored`
+    /// `BOB_SYSTEM_TESTS=1 cargo test keychain_round_trip -- --ignored`
     #[test]
     #[ignore = "uses the real macOS Keychain"]
     fn keychain_round_trip() {
+        // Writes to the login keychain: only on request (code review TEST-03).
+        if std::env::var_os("BOB_SYSTEM_TESTS").is_none() {
+            eprintln!("SKIPPED: set BOB_SYSTEM_TESTS=1 to use the real Keychain");
+            return;
+        }
         let id = format!("selftest-{}", std::process::id());
         let s = KeychainStore;
         s.set(&id, "not-a-real-key").unwrap();
