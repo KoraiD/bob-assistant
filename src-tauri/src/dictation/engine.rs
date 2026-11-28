@@ -716,7 +716,8 @@ async fn run_cleanup(
         .chat_stream(&ChatRequest {
             system,
             user: text.to_string(),
-            max_tokens: ((text.chars().count() / 3) as u32 * 2 + 64).min(1024),
+            // Two characters per token (code review VD-03, as SA-01); a cut answer is never used.
+            max_tokens: ((text.chars().count() / 2) as u32 * 3 / 2 + 64).min(4096),
             temperature: 0.2,
         })
         .await
@@ -725,7 +726,47 @@ async fn run_cleanup(
     while let Some(item) = stream.next().await {
         out.push_str(&item.map_err(|e| e.to_string())?);
     }
-    Ok(crate::selection::clean::clean_core(&out, text))
+    let cleaned = crate::selection::clean::clean_core(&out, text);
+    // Code review VD-03: an answer that does not stand for what was said is not typed; the raw transcript is
+    // (machine rule P2).
+    plausible_cleanup(preset, text, &cleaned)?;
+    Ok(cleaned)
+}
+
+/// Starts of a reply to the user instead of their own words.
+const REPLY_STARTS: &[&str] = &[
+    "sure",
+    "certainly",
+    "of course",
+    "i can help",
+    "i'd be happy",
+    "i would be happy",
+    "here is",
+    "here's",
+    "as an ai",
+    "i'm sorry",
+    "i cannot",
+];
+
+/// Whether a cleanup answer can replace the transcript: not a reply to it, and for Clean (which only drops
+/// filler) not much shorter than what was said.
+fn plausible_cleanup(
+    preset: super::settings::Cleanup,
+    transcript: &str,
+    answer: &str,
+) -> Result<(), String> {
+    let starts = |t: &str, p: &str| t.trim_start().to_lowercase().starts_with(p);
+    if REPLY_STARTS
+        .iter()
+        .any(|p| starts(answer, p) && !starts(transcript, p))
+    {
+        return Err("the cleanup answered the dictation instead of cleaning it".into());
+    }
+    let (said, got) = (transcript.chars().count(), answer.chars().count());
+    if preset == super::settings::Cleanup::Clean && said >= 40 && got * 2 < said {
+        return Err("the cleanup dropped too much of the dictation".into());
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -1049,6 +1090,34 @@ mod tests {
         };
         assert!(hotkey.is_none(), "disabled dictation registers no hotkey");
     }
+    /// Code review VD-03: a reply or a cleanup that lost much of the dictation is never typed.
+    #[test]
+    fn implausible_cleanups_fall_back_to_the_transcript() {
+        use super::super::settings::Cleanup;
+        let said = "um so I think we should uh move the meeting to Thursday afternoon you know";
+        assert!(plausible_cleanup(
+            Cleanup::Clean,
+            said,
+            "I think we should move the meeting to Thursday afternoon."
+        )
+        .is_ok());
+        assert!(plausible_cleanup(Cleanup::Clean, said, "Sure, I can help with that.").is_err());
+        assert!(plausible_cleanup(Cleanup::Clean, said, "Move the meeting.").is_err());
+        // Meeting notes are short by design; a transcript that itself starts with "sure" may stay "Sure".
+        assert!(plausible_cleanup(
+            Cleanup::MeetingNotes,
+            said,
+            "- Move the meeting to Thursday"
+        )
+        .is_ok());
+        assert!(plausible_cleanup(
+            Cleanup::Clean,
+            "sure, sounds good to me",
+            "Sure, sounds good to me."
+        )
+        .is_ok());
+    }
+
     /// Code review SEC-09: when the helper refuses to type, the user sees why.
     #[tokio::test]
     async fn a_refused_insert_is_explained() {

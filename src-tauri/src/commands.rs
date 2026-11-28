@@ -203,6 +203,8 @@ pub async fn brain_try(
                     raw.push_str(&text);
                     emit(TokenEvent::token(request_id, text, ms));
                 }
+                // "Try it" asks for a short sample; reaching the limit is its normal end.
+                Err(crate::brain::BrainError::Cut) => break,
                 Err(e) => {
                     return emit(TokenEvent::end(
                         request_id,

@@ -321,6 +321,10 @@ fn events(
                         Ok(Delta::Empty) => continue,
                         // Returning None ends the stream and drops the state (and the connection).
                         Ok(Delta::Done) => return None,
+                        Ok(Delta::Cut) => {
+                            st.finished = true;
+                            return Some((Err(BrainError::Cut), st));
+                        }
                         Err(ParseError::Server(m)) => {
                             st.finished = true;
                             return Some((Err(BrainError::Server(m)), st));

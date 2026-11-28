@@ -351,6 +351,16 @@ fn strip_prefix_ignoring_case<'a>(text: &'a str, prefix: &str) -> Option<&'a str
     Some(chars.next().map_or("", |(i, _)| &text[i..]))
 }
 
+/// `raw` up to its last whole word, for an answer cut at the server's limit (code review GT-19): `raw` itself
+/// when it ends in a space or punctuation, `None` when its only word is unfinished.
+pub fn whole_words(raw: &str) -> Option<&str> {
+    let last = raw.chars().last()?;
+    if !last.is_alphanumeric() && last != '\'' {
+        return Some(raw);
+    }
+    raw.rfind(char::is_whitespace).map(|i| &raw[..i])
+}
+
 /// Whether the polished chip ends its sentence, so the stream can be dropped early (saves generation time).
 /// The word and character caps are reported by [`polish_capped`] instead: only a cap that actually cut text
 /// proves the last word is complete (code review GT-11).
@@ -733,6 +743,19 @@ mod tests {
             polish_capped(" the latest version of the report to", "Please review"),
             Some((" the latest version of the report".into(), true))
         );
+    }
+
+    /// Code review GT-19: a cut answer keeps only whole words.
+    #[test]
+    fn a_cut_answer_keeps_whole_words() {
+        assert_eq!(whole_words(" version me"), Some(" version"));
+        assert_eq!(
+            whole_words(" as soon as I can."),
+            Some(" as soon as I can.")
+        );
+        assert_eq!(whole_words(" as soon "), Some(" as soon "));
+        assert_eq!(whole_words("mee"), None);
+        assert_eq!(whole_words(""), None);
     }
 
     /// Code review GT-18: one word longer than the character cap is dropped, never cut.

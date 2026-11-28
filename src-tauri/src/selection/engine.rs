@@ -26,6 +26,12 @@ use tokio::time::Instant;
 
 /// Longest selection an action runs on (characters).
 pub const MAX_CHARS: usize = 8000;
+/// Most characters BOB's own brain can rewrite: its context (4,096 tokens) holds the instructions, the
+/// selection and the rewrite (code review SA-01).
+pub const BUILTIN_MAX_CHARS: usize = 3000;
+pub const CUT_HELP: &str =
+    "The brain's answer was cut off at its length limit, so BOB left your text unchanged. \
+Select less text, or pick a brain with more room in Brains.";
 /// Whole-action deadline.
 pub const TIMEOUT: Duration = Duration::from_secs(90);
 /// How often a streamed preview is pushed to the panel.
@@ -771,6 +777,13 @@ async fn run_action(
             "The Selection Actions brain cannot follow instructions (no chat endpoint).".into(),
         );
     }
+    let n = text.chars().count();
+    if brain.config.id == crate::brain::registry::BUILTIN_ID && n > BUILTIN_MAX_CHARS {
+        return Err(format!(
+            "This selection is too long for BOB's own brain ({n} characters; it can rewrite about \
+             {BUILTIN_MAX_CHARS}). Select less text, or pick a larger brain in Brains."
+        ));
+    }
     // SA-9: credential-like text never goes to a cloud brain. Redacting it instead would put
     // "[redacted]" into the user's document, so the action is refused.
     if brain.config.is_cloud() && redact::scrub(text) != text {
@@ -806,7 +819,11 @@ async fn run_action(
     let mut out = String::new();
     let mut last_preview = Instant::now();
     while let Some(item) = stream.next().await {
-        out.push_str(&item.map_err(|e| e.to_string())?);
+        // A cut answer would drop the end of the selection: never use it (code review SA-01).
+        out.push_str(&item.map_err(|e| match e {
+            crate::brain::BrainError::Cut => CUT_HELP.to_string(),
+            e => e.to_string(),
+        })?);
         if let Some((generation, tx)) = previews {
             if last_preview.elapsed() >= PREVIEW_EVERY {
                 last_preview = Instant::now();
@@ -834,9 +851,16 @@ mod tests {
         endpoint_kind: &str,
     ) -> (SelectionHandle, Arc<Recorder>, TestServer, PathBuf) {
         let server = TestServer::start(move |_| {
+            // "<cut>" stands for the server stopping at its length limit.
             let events: Vec<String> = tokens
                 .iter()
-                .map(|t| serde_json::json!({"choices":[{"delta":{"content": t}}]}).to_string())
+                .map(|t| match *t {
+                    "<cut>" => {
+                        serde_json::json!({"choices":[{"delta":{},"finish_reason":"length"}]})
+                    }
+                    t => serde_json::json!({"choices":[{"delta":{"content": t}}]}),
+                })
+                .map(|v| v.to_string())
                 .collect();
             let refs: Vec<&str> = events.iter().map(String::as_str).collect();
             Response::sse(&refs, Duration::from_millis(2))
@@ -894,6 +918,33 @@ mod tests {
 
     async fn settle(ms: u64) {
         tokio::time::sleep(Duration::from_millis(ms)).await;
+    }
+
+    /// Code review SA-01: an answer cut at the length limit never replaces the selection.
+    #[tokio::test]
+    async fn a_cut_answer_never_replaces_the_selection() {
+        let (h, rec, _server, _root) =
+            setup(&["The quick", " fox jumped over", "<cut>"], "local").await;
+        h.native(selection("teh quick fox jumped over the lazy dog"));
+        settle(50).await;
+        rec.take();
+        h.native(NativeEvent::MenuChoice { index: 0 });
+        settle(300).await;
+        let cmds = rec.take();
+        assert!(
+            !cmds
+                .iter()
+                .any(|c| matches!(c, CoreCommand::ReplaceSelection { .. })),
+            "{cmds:?}"
+        );
+        assert!(
+            cmds.contains(&CoreCommand::MenuStatus {
+                text: CUT_HELP.into(),
+                busy: false,
+                error: true,
+            }),
+            "{cmds:?}"
+        );
     }
 
     #[tokio::test]

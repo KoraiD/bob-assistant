@@ -29,6 +29,12 @@ All notable changes to BOB. The format follows [Keep a Changelog](https://keepac
 - Redaction also finds keys glued to other text by punctuation (CSV, tables, code, quotes) and long lowercase
   tokens that mix letters and digits, such as UUIDs.
 ### Fixed
+- Selection Actions never replace text with an answer that was cut off at the brain's length limit; BOB says
+  so instead. BOB's own brain refuses selections over 3,000 characters up front, and long selections in
+  languages like Hungarian get enough room for their rewrite.
+- Dictation cleanup types what you said when the cleanup was cut off, answered you instead ("Sure, I can help
+  with that"), or (Clean) dropped more than half of it.
+- Ghost Text: a suggestion cut off at the brain's length limit keeps only whole words.
 - Voice edit works: select text, hold the dictation key and say what to do with it ("make this friendlier").
   Before, the spoken instruction was typed over the selection.
 - While BOB is paused, the dictation key no longer starts a recording behind the "BOB is paused" message.

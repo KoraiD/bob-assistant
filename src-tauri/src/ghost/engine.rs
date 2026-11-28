@@ -13,7 +13,7 @@ use super::settings::GhostSettings;
 use super::{prompt, redact};
 use crate::brain::registry::Role;
 use crate::brain::service::BrainService;
-use crate::brain::CompletionRequest;
+use crate::brain::{BrainError, CompletionRequest};
 use crate::context::{ContextHub, GHOST_MEMORY_PHRASES};
 use crate::protocol::{CoreCommand, EditKind, Key, NativeEvent, Rect};
 use futures_util::StreamExt;
@@ -430,7 +430,18 @@ pub async fn suggest_once(
     let mut best = None;
     let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
     while let Ok(Some(item)) = tokio::time::timeout_at(deadline, stream.next()).await {
-        raw.push_str(&item.map_err(|e| e.to_string())?);
+        let tok = match item {
+            Ok(t) => t,
+            // Cut at the limit (code review GT-19): keep only whole words.
+            Err(BrainError::Cut) => {
+                best = chip::whole_words(&raw)
+                    .and_then(|w| chip::polish(w, &before))
+                    .and_then(|c| crate::context::languages::filter_chip(&c, &before, &languages));
+                break;
+            }
+            Err(e) => return Err(e.to_string()),
+        };
+        raw.push_str(&tok);
         let Some((polished, capped)) = chip::polish_capped(&raw, &before) else {
             continue;
         };
@@ -1293,6 +1304,30 @@ impl Engine {
             while let Some(item) = stream.next().await {
                 match item {
                     Ok(tok) => raw.push_str(&tok),
+                    // The server's limit stopped it, maybe inside a word (code review GT-19): show the chip up
+                    // to its last whole word, or take it back.
+                    Err(BrainError::Cut) => {
+                        if let Some(whole) = chip::whole_words(&raw) {
+                            let chip = match &after {
+                                Some(after) => {
+                                    chip::gap_chip(whole, &before, after).map(|(c, _)| c)
+                                }
+                                None => chip::polish(whole, &before),
+                            }
+                            .and_then(|c| {
+                                crate::context::languages::filter_chip(&c, &before, &languages)
+                            });
+                            if chip != last_sent && (chip.is_some() || last_sent.is_some()) {
+                                let _ = tx.send(Input::Chip {
+                                    generation,
+                                    before: before.clone(),
+                                    text: chip.unwrap_or_default(),
+                                    fix: None,
+                                });
+                            }
+                        }
+                        break;
+                    }
                     Err(e) => return send_done(Some(e.to_string())),
                 }
                 let (polished, gap_done) = match &after {

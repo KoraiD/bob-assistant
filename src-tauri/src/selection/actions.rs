@@ -264,15 +264,17 @@ pub fn menu(settings: &SelectionSettings, language: &str) -> Vec<Action> {
 }
 
 /// Token budget for an action's output: summaries are short, rewrites are about as long as the input.
+/// Two characters per token: English needs about three, Hungarian and many other languages about two
+/// (code review SA-01). An answer that still hits the limit is never used (`BrainError::Cut`).
 pub fn max_tokens(action: &Action, input_chars: usize) -> u32 {
-    let approx_tokens = (input_chars / 3) as u32 + 16;
+    let approx_tokens = (input_chars / 2) as u32 + 16;
     if action.answer {
         // An explanation or reply can be longer than a short selection.
         (approx_tokens + 160).clamp(200, 600)
     } else if action.summary {
         (approx_tokens / 2).clamp(64, 400)
     } else {
-        (approx_tokens * 3 / 2 + 32).clamp(64, 2048)
+        (approx_tokens * 3 / 2 + 32).clamp(64, 4096)
     }
 }
 
@@ -338,7 +340,10 @@ mod tests {
         let sum = menu.iter().find(|a| a.summary).unwrap();
         assert!(max_tokens(fix, 3000) > max_tokens(sum, 3000));
         assert_eq!(max_tokens(fix, 0), 64);
-        assert_eq!(max_tokens(fix, 1_000_000), 2048);
+        assert_eq!(max_tokens(fix, 1_000_000), 4096);
+        // Code review SA-01: two characters per token, so a long selection in Hungarian (about two per token)
+        // still has room: 4,000 characters get about 3,000 tokens.
+        assert!(max_tokens(fix, 4000) >= 3000);
     }
 
     #[test]

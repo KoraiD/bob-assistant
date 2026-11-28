@@ -63,6 +63,9 @@ pub enum Delta {
     Text(String),
     /// The server signalled the end of the stream.
     Done,
+    /// The server stopped at its token or time limit, so the answer may end inside a word or a sentence
+    /// (code review SA-01, VD-03, GT-19).
+    Cut,
     /// A well-formed event that carries no text (role headers, usage, timings).
     Empty,
 }
@@ -149,6 +152,13 @@ fn server_error(v: &Value) -> Option<String> {
     )
 }
 
+/// OpenAI-compatible servers (OpenAI, Ollama, LM Studio) end a cut answer with `finish_reason: "length"`.
+fn length_stop(v: &Value) -> bool {
+    v.pointer("/choices/0/finish_reason")
+        .and_then(Value::as_str)
+        == Some("length")
+}
+
 /// Parse one SSE `data` payload from a completion stream.
 pub fn parse_completion_event(d: Dialect, data: &str) -> Result<Delta, ParseError> {
     if data.trim() == "[DONE]" {
@@ -162,7 +172,10 @@ pub fn parse_completion_event(d: Dialect, data: &str) -> Result<Delta, ParseErro
         Dialect::LlamaCpp => {
             let text = v.get("content").and_then(Value::as_str).unwrap_or("");
             if v.get("stop").and_then(Value::as_bool) == Some(true) && text.is_empty() {
-                return Ok(Delta::Done);
+                // `n_predict` and `t_max_predict_ms` both end with `stop_type: "limit"`.
+                let limit = v.get("stop_type").and_then(Value::as_str) == Some("limit")
+                    || v.get("stopped_limit").and_then(Value::as_bool) == Some(true);
+                return Ok(if limit { Delta::Cut } else { Delta::Done });
             }
             Ok(if text.is_empty() {
                 Delta::Empty
@@ -175,6 +188,9 @@ pub fn parse_completion_event(d: Dialect, data: &str) -> Result<Delta, ParseErro
                 .pointer("/choices/0/text")
                 .and_then(Value::as_str)
                 .unwrap_or("");
+            if text.is_empty() && length_stop(&v) {
+                return Ok(Delta::Cut);
+            }
             Ok(if text.is_empty() {
                 Delta::Empty
             } else {
@@ -197,6 +213,9 @@ pub fn parse_chat_event(data: &str) -> Result<Delta, ParseError> {
         .pointer("/choices/0/delta/content")
         .and_then(Value::as_str)
         .unwrap_or("");
+    if text.is_empty() && length_stop(&v) {
+        return Ok(Delta::Cut);
+    }
     Ok(if text.is_empty() {
         Delta::Empty
     } else {
@@ -308,5 +327,56 @@ mod tests {
             Err(ParseError::Server("model not found".into()))
         );
         assert_eq!(parse_chat_event("{nope"), Err(ParseError::InvalidJson));
+    }
+
+    /// Code review SA-01, VD-03, GT-19: an answer stopped by the limit is reported, not taken as finished.
+    #[test]
+    fn a_limit_stop_is_reported_as_cut() {
+        use Dialect::*;
+        let p = |d, s: &str| parse_completion_event(d, s).unwrap();
+        assert_eq!(
+            p(
+                LlamaCpp,
+                r#"{"content":"","stop":true,"stop_type":"limit"}"#
+            ),
+            Delta::Cut
+        );
+        assert_eq!(
+            p(
+                LlamaCpp,
+                r#"{"content":"","stop":true,"stopped_limit":true}"#
+            ),
+            Delta::Cut
+        );
+        assert_eq!(
+            p(LlamaCpp, r#"{"content":"","stop":true,"stop_type":"word"}"#),
+            Delta::Done
+        );
+        assert_eq!(
+            p(LlamaCpp, r#"{"content":"","stop":true,"stop_type":"eos"}"#),
+            Delta::Done
+        );
+        assert_eq!(
+            p(
+                OpenAi,
+                r#"{"choices":[{"text":"","finish_reason":"length"}]}"#
+            ),
+            Delta::Cut
+        );
+        assert_eq!(
+            p(
+                OpenAi,
+                r#"{"choices":[{"text":"","finish_reason":"stop"}]}"#
+            ),
+            Delta::Empty
+        );
+        assert_eq!(
+            parse_chat_event(r#"{"choices":[{"delta":{},"finish_reason":"length"}]}"#).unwrap(),
+            Delta::Cut
+        );
+        assert_eq!(
+            parse_chat_event(r#"{"choices":[{"delta":{},"finish_reason":"stop"}]}"#).unwrap(),
+            Delta::Empty
+        );
     }
 }

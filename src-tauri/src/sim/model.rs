@@ -169,6 +169,8 @@ impl Model {
                 ),
             };
             let mut tokens = tokenize(&server_cut(&raw, &req.stop));
+            // Like llama.cpp: an answer stopped by `n_predict` ends with `stop_type: "limit"`.
+            let cut = tokens.len() > req.max_tokens as usize;
             tokens.truncate(req.max_tokens as usize);
             let answer = tokens.concat();
             let feed: VecDeque<(Duration, String)> = tokens
@@ -195,6 +197,7 @@ impl Model {
             };
             stream(
                 feed,
+                cut,
                 Guard {
                     calls: calls.clone(),
                     idx,
@@ -262,6 +265,7 @@ pub fn chat_script(seed: u64, calls: Calls) -> crate::brain::client::scripted::C
         };
         stream(
             feed,
+            false,
             Guard {
                 calls: calls.clone(),
                 idx,
@@ -303,17 +307,21 @@ impl Drop for Guard {
     }
 }
 
-fn stream(feed: VecDeque<(Duration, String)>, guard: Guard) -> TokenStream {
+fn stream(feed: VecDeque<(Duration, String)>, cut: bool, guard: Guard) -> TokenStream {
     Box::pin(futures_util::stream::unfold(
-        (feed, guard),
-        |(mut feed, mut guard)| async move {
+        (feed, cut, guard),
+        |(mut feed, mut cut, mut guard)| async move {
             let Some((delay, token)) = feed.pop_front() else {
                 guard.finish();
+                if cut {
+                    cut = false;
+                    return Some((Err(BrainError::Cut), (feed, cut, guard)));
+                }
                 return None;
             };
             tokio::time::sleep(delay).await;
             guard.update(|c| c.delivered += 1);
-            Some((Ok::<String, BrainError>(token), (feed, guard)))
+            Some((Ok::<String, BrainError>(token), (feed, cut, guard)))
         },
     ))
 }

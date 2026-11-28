@@ -144,6 +144,10 @@ pub enum BrainError {
     Server(String),
     #[error("timed out waiting for the brain")]
     Timeout,
+    /// The answer stopped at the brain's length limit (code review SA-01, VD-03, GT-19). The text before it
+    /// was streamed; whether it can be used is up to the caller.
+    #[error("the answer was cut off at the brain's length limit")]
+    Cut,
 }
 
 #[cfg(test)]

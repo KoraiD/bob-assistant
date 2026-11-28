@@ -342,8 +342,8 @@ app profile (about 23,600 keys each) in the simulator. Defects per 1000 keys:
 | TextEdit with smart quotes | 51.6 | 10.7 |
 | Electron (Accessibility 60 to 250 ms late) | 67.1 | 13.0 |
 | Chrome | 38.9 | 8.8 |
-What is left, per 1000 keys: Fragment 5 to 10 (the server's token limit stops a chip inside a word; finding GT-19,
-needs the stop reason from the brain client), GluedWord 1 to 4 and DoubleSpace 0.5 to 2 in Electron and Chrome
+What is left, per 1000 keys: Fragment 5 to 10 (a chip that stops inside a word although the model's answer goes
+on; not the server's token limit, which GT-19 now handles and which did not change the rate; finding GT-20), GluedWord 1 to 4 and DoubleSpace 0.5 to 2 in Electron and Chrome
 (the text after the caret that decides a gap chip's space is read late), WrongInsert 0.4 to 0.6. Two steps
 mattered most besides the fixes themselves: hiding a chip as soon as its last word is taken (an extra Shift+Tab
 went to a chip that was already used up), and taking a gap chip's words with the space after them ("latera").
