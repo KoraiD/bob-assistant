@@ -34,6 +34,37 @@ pub fn same_user(stream: &UnixStream) -> bool {
     ok && uid == unsafe { geteuid() }
 }
 
+/// The process ID on the other end of `stream` (`LOCAL_PEERPID`).
+pub fn peer_pid(stream: &UnixStream) -> Option<u32> {
+    use std::os::fd::AsRawFd;
+    let mut pid: libc::pid_t = 0;
+    let mut len = std::mem::size_of::<libc::pid_t>() as libc::socklen_t;
+    // SAFETY: valid fd for the lifetime of `stream`; out-pointers to locals of the right size.
+    let ok = unsafe {
+        libc::getsockopt(
+            stream.as_raw_fd(),
+            libc::SOL_LOCAL,
+            libc::LOCAL_PEERPID,
+            (&mut pid as *mut libc::pid_t).cast(),
+            &mut len,
+        )
+    } == 0;
+    (ok && pid > 0).then_some(pid as u32)
+}
+
+/// The helper process the supervisor started (0: none running), shared with the bridge.
+pub type HelperPid = Arc<std::sync::atomic::AtomicU32>;
+
+/// Code review SEC-04: only the helper BOB started may connect. Any other process of the user, even a copy
+/// of the real helper, could otherwise drive BOB's brains (including a cloud key it cannot read) or lock the
+/// helper out.
+pub fn peer_allowed(peer: Option<u32>, expected: u32) -> bool {
+    expected != 0 && peer == Some(expected)
+}
+
+/// How long a connection may wait for the supervisor to record the helper it just started.
+const EXPECT_WAIT: std::time::Duration = std::time::Duration::from_millis(500);
+
 /// What the UI and tray need to know about the helper.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct BridgeStatus {
@@ -90,11 +121,46 @@ pub fn bind_socket(path: &Path) -> io::Result<UnixListener> {
 pub struct Bridge {
     writer: Arc<Mutex<Option<UnixStream>>>,
     status: Arc<Mutex<BridgeStatus>>,
+    /// When set (the app), only this process may connect (code review SEC-04).
+    expected: Arc<Mutex<Option<HelperPid>>>,
 }
 
 impl Bridge {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Accept only the helper whose PID the supervisor records in `pid` (code review SEC-04).
+    pub fn expect_helper(&self, pid: HelperPid) {
+        *self
+            .expected
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(pid);
+    }
+
+    /// Whether `stream` comes from the expected helper. Waits briefly, because the helper can connect
+    /// before the supervisor has recorded the PID it just spawned.
+    fn is_expected_helper(&self, stream: &UnixStream) -> bool {
+        let expected = self
+            .expected
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        let Some(expected) = expected else {
+            return true; // tests and tools without a supervisor
+        };
+        let peer = peer_pid(stream);
+        let started = std::time::Instant::now();
+        loop {
+            let want = expected.load(std::sync::atomic::Ordering::SeqCst);
+            if peer_allowed(peer, want) {
+                return true;
+            }
+            if started.elapsed() >= EXPECT_WAIT {
+                return false;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
     }
 
     /// Snapshot of the helper status.
@@ -130,6 +196,14 @@ impl Bridge {
                     if !same_user(&stream) {
                         log::warn!("rejected a helper connection from another user");
                         crate::audit::record("security.peer_rejected", serde_json::json!({}));
+                        continue;
+                    }
+                    if !self.is_expected_helper(&stream) {
+                        log::warn!("rejected a helper connection from a process BOB did not start");
+                        crate::audit::record(
+                            "security.peer_rejected",
+                            serde_json::json!({"socket": "helper", "reason": "not the helper BOB started"}),
+                        );
                         continue;
                     }
                     if let Err(e) = self.serve_connection(stream, &mut on_event) {
@@ -530,5 +604,30 @@ mod tests {
             "the lock is released with the file"
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Code review SEC-04: only the helper BOB started may connect.
+    #[test]
+    fn only_the_helper_bob_started_may_connect() {
+        assert!(peer_allowed(Some(42), 42));
+        assert!(!peer_allowed(Some(43), 42), "another process of the user");
+        assert!(!peer_allowed(Some(42), 0), "no helper running");
+        assert!(!peer_allowed(None, 42), "the peer could not be identified");
+        let (a, _b) = UnixStream::pair().unwrap();
+        assert_eq!(peer_pid(&a), Some(std::process::id()));
+        let bridge = Bridge::new();
+        let pid = HelperPid::default();
+        bridge.expect_helper(pid.clone());
+        pid.store(std::process::id() + 1, std::sync::atomic::Ordering::SeqCst);
+        let started = std::time::Instant::now();
+        assert!(!bridge.is_expected_helper(&a));
+        assert!(
+            started.elapsed() >= EXPECT_WAIT,
+            "it waited for the supervisor first"
+        );
+        pid.store(std::process::id(), std::sync::atomic::Ordering::SeqCst);
+        assert!(bridge.is_expected_helper(&a));
+        // Without a supervisor (tests, tools) the check is off.
+        assert!(Bridge::new().is_expected_helper(&a));
     }
 }

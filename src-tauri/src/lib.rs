@@ -180,6 +180,9 @@ fn start_native_bridge(
         }
     };
 
+    // Only the helper BOB starts may connect (code review SEC-04).
+    let helper_pid = native_ipc::HelperPid::default();
+    bridge.expect_helper(helper_pid.clone());
     let handle = app.handle().clone();
     let serve_bridge = bridge.clone();
     let cmd_bridge = bridge.clone();
@@ -263,7 +266,12 @@ fn start_native_bridge(
     let guard = match supervisor::locate_helper() {
         Some(path) => {
             log::info!("starting native helper");
-            Some(Supervisor::start(path, &socket, Backoff::default()))
+            Some(Supervisor::start(
+                path,
+                &socket,
+                Backoff::default(),
+                helper_pid,
+            ))
         }
         None => {
             log::warn!(

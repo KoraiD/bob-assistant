@@ -74,11 +74,17 @@ pub struct Supervisor {
 
 impl Supervisor {
     /// Start supervising `program` with the socket path passed through `BOB_SOCKET`.
-    pub fn start(program: PathBuf, socket: &Path, backoff: Backoff) -> Self {
+    /// The running helper's PID goes into `pid` (0 while none runs), for the bridge (code review SEC-04).
+    pub fn start(
+        program: PathBuf,
+        socket: &Path,
+        backoff: Backoff,
+        pid: crate::native_ipc::HelperPid,
+    ) -> Self {
         let stop = Arc::new(AtomicBool::new(false));
         let stop_flag = stop.clone();
         let socket = socket.to_path_buf();
-        let thread = thread::spawn(move || run_loop(&program, &socket, backoff, &stop_flag));
+        let thread = thread::spawn(move || run_loop(&program, &socket, backoff, &stop_flag, &pid));
         Self {
             stop,
             thread: Some(thread),
@@ -99,7 +105,13 @@ impl Drop for Supervisor {
     }
 }
 
-fn run_loop(program: &Path, socket: &Path, backoff: Backoff, stop: &AtomicBool) {
+fn run_loop(
+    program: &Path,
+    socket: &Path,
+    backoff: Backoff,
+    stop: &AtomicBool,
+    pid: &crate::native_ipc::HelperPid,
+) {
     let mut attempt: u32 = 0;
     while !stop.load(Ordering::SeqCst) {
         let started = Instant::now();
@@ -109,8 +121,10 @@ fn run_loop(program: &Path, socket: &Path, backoff: Backoff, stop: &AtomicBool) 
             .spawn();
         match child {
             Ok(mut child) => {
+                pid.store(child.id(), Ordering::SeqCst);
                 forward_stderr(&mut child);
                 wait_or_kill(&mut child, stop);
+                pid.store(0, Ordering::SeqCst);
                 // A helper that stayed up for a while is healthy: reset the backoff.
                 if started.elapsed() > Duration::from_secs(10) {
                     attempt = 0;
@@ -211,7 +225,8 @@ mod tests {
             base: Duration::from_millis(10),
             max: Duration::from_millis(40),
         };
-        let mut sup = Supervisor::start(script, &dir.join("s.sock"), fast);
+        let pid = crate::native_ipc::HelperPid::default();
+        let mut sup = Supervisor::start(script, &dir.join("s.sock"), fast, pid.clone());
         let deadline = Instant::now() + Duration::from_secs(10);
         loop {
             let starts = fs::read_to_string(&counter)
