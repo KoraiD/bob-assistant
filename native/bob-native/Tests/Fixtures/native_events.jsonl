@@ -36,3 +36,4 @@
 {"type":"edit","kind":"type","text":"y"}
 {"type":"edit","kind":"backspace"}
 {"type":"edit","kind":"other"}
+{"type":"quit_requested"}

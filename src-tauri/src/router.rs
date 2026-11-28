@@ -19,6 +19,8 @@ pub struct Route {
     pub warm_up: bool,
     /// A hotkey while BOB is paused: only say why nothing happens.
     pub paused_notice: bool,
+    /// Quit BOB (the Quit Apple Event reached the helper, code review SUP-04).
+    pub quit: bool,
 }
 
 /// The route for `event`. While `paused`, the Selection Actions and Dictation hotkeys reach no engine
@@ -78,6 +80,7 @@ pub fn route(event: &NativeEvent, paused: bool) -> Route {
         configure_helper: matches!(event, E::Hello { .. }),
         warm_up: matches!(event, E::Woke),
         paused_notice: false,
+        quit: matches!(event, E::QuitRequested),
     }
 }
 
@@ -185,5 +188,19 @@ mod tests {
         let r = route(&NativeEvent::Hello { version: 5, pid: 1 }, false);
         assert!(r.configure_helper && r.dictation && r.selection && r.ghost && r.status);
         assert!(route(&NativeEvent::Woke, false).warm_up);
+    }
+
+    /// Code review SUP-04: an AppleScript quit that reached the helper quits BOB, paused or not.
+    #[test]
+    fn a_quit_request_quits_bob() {
+        for paused in [false, true] {
+            assert_eq!(
+                route(&NativeEvent::QuitRequested, paused),
+                Route {
+                    quit: true,
+                    ..Route::default()
+                }
+            );
+        }
     }
 }

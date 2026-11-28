@@ -113,6 +113,8 @@ public enum NativeEvent: Equatable, Sendable {
     /// `insert_text` or `replace_before_caret` was not typed (code review SEC-09): `reason` is "secure_input",
     /// "secure_field" or "unreadable".
     case insertRefused(reason: String)
+    /// The Quit Apple Event reached this helper (it shares BOB's bundle id): the core quits BOB (SUP-04).
+    case quitRequested
     /// A key went to the app while a chip was shown (code review GT-01): typed text, Backspace, or other.
     case edit(kind: EditKind, text: String?)
     /// `shown`: the suggestion on screen at the key press (code review GT-14), so the core inserts what the user saw.
@@ -234,6 +236,8 @@ extension NativeEvent: Codable {
             self = .error(message: try c.decode(String.self, forKey: Keys("message")))
         case "insert_refused":
             self = .insertRefused(reason: try c.decode(String.self, forKey: Keys("reason")))
+        case "quit_requested":
+            self = .quitRequested
         case "edit":
             self = .edit(kind: (try? c.decode(EditKind.self, forKey: Keys("kind"))) ?? .other,
                          text: try c.decodeIfPresent(String.self, forKey: Keys("text")))
@@ -336,6 +340,8 @@ extension NativeEvent: Codable {
         case let .insertRefused(reason):
             try c.encode("insert_refused", forKey: Keys("type"))
             try c.encode(reason, forKey: Keys("reason"))
+        case .quitRequested:
+            try c.encode("quit_requested", forKey: Keys("type"))
         case let .edit(kind, text):
             try c.encode("edit", forKey: Keys("type"))
             try c.encode(kind, forKey: Keys("kind"))

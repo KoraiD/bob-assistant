@@ -233,6 +233,9 @@ pub enum NativeEvent {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         text: Option<String>,
     },
+    /// The helper received the Quit Apple Event meant for BOB (AppleScript `quit`, a logout): it shares the
+    /// app's bundle id, so macOS may deliver it there. The core quits BOB (code review SUP-04).
+    QuitRequested,
     /// `insert_text` or `replace_before_caret` was not typed (code review SEC-09): `reason` is "secure_input"
     /// (macOS secure input is on), "secure_field" or "unreadable" (the focused field could not be checked).
     InsertRefused {
@@ -501,6 +504,7 @@ impl fmt::Debug for NativeEvent {
                 .field("kind", kind)
                 .field("chars", &text.as_ref().map(|t| t.chars().count()))
                 .finish(),
+            NativeEvent::QuitRequested => f.write_str("QuitRequested"),
             NativeEvent::InsertRefused { reason } => f
                 .debug_struct("InsertRefused")
                 .field("reason", reason)
@@ -823,6 +827,7 @@ mod tests {
                 ),
             "(?s).{0,60}".prop_map(|message| NativeEvent::Error { message }),
             "[a-z_]{0,20}".prop_map(|reason| NativeEvent::InsertRefused { reason }),
+            Just(NativeEvent::QuitRequested),
             (
                 prop_oneof![
                     Just(EditKind::Type),

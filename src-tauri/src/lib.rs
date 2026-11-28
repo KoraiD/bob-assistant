@@ -187,6 +187,11 @@ fn start_native_bridge(
         serve_bridge.run(listener, |event, status| {
             // Where the event goes is decided by `router::route` (unit-tested, used by the simulators too).
             let to = router::route(event, pause.is_paused());
+            if to.quit {
+                log::info!("quit requested through the helper (Apple Event)");
+                handle.exit(0);
+                return;
+            }
             if to.paused_notice {
                 let _ = cmd_bridge.send(&CoreCommand::Orb {
                     state: protocol::OrbState::Error,
