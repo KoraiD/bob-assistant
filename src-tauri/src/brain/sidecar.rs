@@ -312,7 +312,37 @@ impl Drop for Sidecar {
     }
 }
 
-async fn launch(cfg: &SidecarConfig) -> Result<(Child, Endpoint), SidecarError> {
+/// The last lines llama-server wrote to stderr, for the log when it fails (code review LOG-04). At its
+/// default verbosity it reports loading and request statistics, not prompts; the logger redacts every line.
+pub type StderrTail = std::sync::Arc<std::sync::Mutex<std::collections::VecDeque<String>>>;
+const TAIL_LINES: usize = 20;
+const TAIL_LINE_CHARS: usize = 300;
+
+/// Keep at most [`TAIL_LINES`] lines of at most [`TAIL_LINE_CHARS`] characters.
+fn push_tail(tail: &StderrTail, line: &str) {
+    let mut t = tail
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    t.push_back(line.chars().take(TAIL_LINE_CHARS).collect());
+    while t.len() > TAIL_LINES {
+        t.pop_front();
+    }
+}
+
+fn log_tail(tail: &StderrTail, why: &str) {
+    let t = tail
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if t.is_empty() {
+        return log::warn!("llama-server {why}; it wrote nothing to stderr");
+    }
+    log::warn!("llama-server {why}; its last {} lines:", t.len());
+    for line in t.iter() {
+        log::warn!("llama-server: {line}");
+    }
+}
+
+async fn launch(cfg: &SidecarConfig) -> Result<(Child, Endpoint, StderrTail), SidecarError> {
     let key = generate_api_key();
     let key_file =
         write_key_file(&cfg.runtime_dir, &key).map_err(|e| SidecarError::Io(e.to_string()))?;
@@ -322,10 +352,23 @@ async fn launch(cfg: &SidecarConfig) -> Result<(Child, Endpoint), SidecarError> 
         // The prebuilt binary finds its dylibs through @rpath relative to itself; nothing else is inherited.
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        .stderr(Stdio::piped())
         .kill_on_drop(true)
         .spawn()
         .map_err(|e| SidecarError::Spawn(e.to_string()))?;
+    let mut child = child;
+    let tail = StderrTail::default();
+    // Drained the whole time: a full pipe would block llama-server.
+    if let Some(stderr) = child.stderr.take() {
+        let tail = tail.clone();
+        tokio::spawn(async move {
+            use tokio::io::AsyncBufReadExt;
+            let mut lines = tokio::io::BufReader::new(stderr).lines();
+            while let Ok(Some(line)) = lines.next_line().await {
+                push_tail(&tail, &line);
+            }
+        });
+    }
     if let Some(pid) = child.id() {
         let _ = std::fs::write(cfg.runtime_dir.join(PID_FILE), pid.to_string());
     }
@@ -335,6 +378,7 @@ async fn launch(cfg: &SidecarConfig) -> Result<(Child, Endpoint), SidecarError> 
             base_url: format!("http://127.0.0.1:{port}"),
             api_key: key,
         },
+        tail,
     ))
 }
 
@@ -354,7 +398,7 @@ async fn supervise(
     let mut attempt = 0u32;
     loop {
         let _ = state.send(SidecarState::Starting);
-        let (mut child, ep) = match launch(&cfg).await {
+        let (mut child, ep, tail) = match launch(&cfg).await {
             Ok(x) => x,
             Err(e) => {
                 let _ = state.send(SidecarState::Failed {
@@ -383,7 +427,7 @@ async fn supervise(
                 });
                 tokio::select! {
                     _ = child.wait() => {
-                        log::warn!("llama-server exited; restarting");
+                        log_tail(&tail, "exited; restarting");
                     }
                     _ = &mut stop => {
                         let _ = child.kill().await;
@@ -400,6 +444,7 @@ async fn supervise(
             }
             Err(e) => {
                 let _ = child.kill().await;
+                log_tail(&tail, &format!("did not start ({e})"));
                 if attempt >= 5 {
                     let _ = state.send(SidecarState::Failed {
                         message: e.to_string(),
@@ -598,6 +643,19 @@ http.server.HTTPServer(("127.0.0.1", port), H).serve_forever()
             .output()
             .map(|o| o.status.success())
             .unwrap_or(false)
+    }
+
+    /// Code review LOG-04: the stderr tail is bounded in lines and characters.
+    #[test]
+    fn the_stderr_tail_keeps_the_last_short_lines() {
+        let tail = StderrTail::default();
+        for i in 0..50 {
+            push_tail(&tail, &format!("line {i} {}", "x".repeat(1000)));
+        }
+        let t = tail.lock().unwrap();
+        assert_eq!(t.len(), TAIL_LINES);
+        assert!(t.front().unwrap().starts_with("line 30 "));
+        assert!(t.iter().all(|l| l.chars().count() <= TAIL_LINE_CHARS));
     }
 
     #[tokio::test]
