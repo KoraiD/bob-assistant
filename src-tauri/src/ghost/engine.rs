@@ -75,10 +75,11 @@ pub enum Input {
         text: String,
         fix: Option<Fix>,
     },
-    /// Request `generation` finished (or failed) without a newer chip.
+    /// Request `generation` finished (or failed) without a newer chip. `error` is shown in the UI; the log
+    /// only gets `log`, which never holds a server's message (code review LOG-02).
     Done {
         generation: u64,
-        error: Option<String>,
+        error: Option<(String, String)>,
     },
     /// Enable or disable Ghost Text (the UI toggle / role "Off").
     SetEnabled(bool),
@@ -860,9 +861,9 @@ impl Engine {
             }
             Input::Done { generation, error } => {
                 log::trace!("ghost: request {generation} done");
-                if let Some(e) = error {
+                if let Some((e, summary)) = error {
                     if generation == self.generation {
-                        log::warn!("ghost: request failed: {e}");
+                        log::warn!("ghost: request failed: {summary}");
                         self.stat(|s| {
                             s.errors += 1;
                             s.last_error = Some(e);
@@ -1233,7 +1234,8 @@ impl Engine {
         };
         self.pending = Some(tokio::spawn(async move {
             tokio::time::sleep(config.quiet).await;
-            let send_done = |error: Option<String>| {
+            let send_done = |error: Option<BrainError>| {
+                let error = error.map(|e| (e.to_string(), e.log_summary()));
                 let _ = tx.send(Input::Done { generation, error });
             };
             let brain = match brains.resolve_role(Role::Ghost).await {
@@ -1293,7 +1295,7 @@ impl Engine {
                 .await
             {
                 Ok(s) => s,
-                Err(e) => return send_done(Some(e.to_string())),
+                Err(e) => return send_done(Some(e)),
             };
             let mut raw = String::new();
             let mut last_sent: Option<String> = None;
@@ -1324,7 +1326,7 @@ impl Engine {
                         }
                         break;
                     }
-                    Err(e) => return send_done(Some(e.to_string())),
+                    Err(e) => return send_done(Some(e)),
                 }
                 let (polished, gap_done) = match &after {
                     Some(after) => match chip::gap_chip(&raw, &before, after) {

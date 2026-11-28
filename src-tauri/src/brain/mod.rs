@@ -150,10 +150,52 @@ pub enum BrainError {
     Cut,
 }
 
+impl BrainError {
+    /// For the log: the kind of error without anything the server wrote, which could echo the prompt
+    /// (code review LOG-02). The UI shows the full message.
+    pub fn log_summary(&self) -> String {
+        match self {
+            BrainError::Http { status, message } => {
+                format!(
+                    "HTTP {status} ({} characters of message)",
+                    message.chars().count()
+                )
+            }
+            BrainError::Server(m) => format!("server error ({} characters)", m.chars().count()),
+            BrainError::Protocol(m) => {
+                format!("malformed stream ({} characters)", m.chars().count())
+            }
+            other => other.to_string(),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use proptest::prelude::*;
+
+    /// Code review LOG-02: what a server wrote never reaches the log.
+    #[test]
+    fn log_summaries_hold_no_server_text() {
+        let echo = "you typed: Dear Renée".to_string();
+        for e in [
+            BrainError::Http {
+                status: 400,
+                message: echo.clone(),
+            },
+            BrainError::Server(echo.clone()),
+            BrainError::Protocol(echo.clone()),
+        ] {
+            let s = e.log_summary();
+            assert!(!s.contains("Ren") && !s.contains("typed"), "{s}");
+            assert!(e.to_string().contains("Ren"), "the UI keeps the message");
+        }
+        assert_eq!(
+            BrainError::Timeout.log_summary(),
+            BrainError::Timeout.to_string()
+        );
+    }
 
     #[test]
     fn loopback_endpoints_are_local_everything_else_is_cloud() {
