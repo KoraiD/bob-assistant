@@ -220,9 +220,17 @@ where
 
 /// Forward one tool call to the running app over the control socket.
 pub async fn call_app(tool: String, args: Value) -> Result<Value, String> {
+    call_app_at(&control_socket_path(), tool, args).await
+}
+
+/// [`call_app`] on the socket at `path` (tests pass their own, code review TEST-05).
+pub async fn call_app_at(
+    path: &std::path::Path,
+    tool: String,
+    args: Value,
+) -> Result<Value, String> {
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-    let path = control_socket_path();
-    let stream = tokio::net::UnixStream::connect(&path).await.map_err(|_| {
+    let stream = tokio::net::UnixStream::connect(path).await.map_err(|_| {
         "BOB is not reachable. Open BOB and turn on Settings > AI agents (MCP).".to_string()
     })?;
     let (r, mut w) = stream.into_split();
@@ -293,8 +301,15 @@ pub type Dispatch = std::sync::Arc<
 
 /// Listen on the control socket until the returned task is aborted. Replaces a stale socket file.
 pub fn start_control(dispatch: Dispatch) -> std::io::Result<tauri::async_runtime::JoinHandle<()>> {
+    start_control_at(control_socket_path(), dispatch)
+}
+
+/// [`start_control`] on the socket at `path` (tests pass their own, code review TEST-05).
+pub fn start_control_at(
+    path: PathBuf,
+    dispatch: Dispatch,
+) -> std::io::Result<tauri::async_runtime::JoinHandle<()>> {
     use std::os::unix::fs::PermissionsExt;
-    let path = control_socket_path();
     if let Some(dir) = path.parent() {
         crate::fsutil::private_dir(dir)?;
     }
@@ -404,11 +419,19 @@ async fn serve_control(
 
 /// Stop listening and remove the socket file.
 pub fn stop_control(handle: Option<tauri::async_runtime::JoinHandle<()>>) {
+    stop_control_at(&control_socket_path(), handle);
+}
+
+/// [`stop_control`] for the socket at `path`.
+pub fn stop_control_at(
+    path: &std::path::Path,
+    handle: Option<tauri::async_runtime::JoinHandle<()>>,
+) {
     if let Some(h) = handle {
         h.abort();
         log::info!("mcp: stopped");
     }
-    let _ = std::fs::remove_file(control_socket_path());
+    let _ = std::fs::remove_file(path);
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -614,7 +637,8 @@ mod tests {
     async fn tool_calls_reach_the_app_over_the_control_socket() {
         let dir = std::env::temp_dir().join(format!("bob-mcp-{}", rand::random::<u32>()));
         std::fs::create_dir_all(&dir).unwrap();
-        std::env::set_var("BOB_CONTROL_SOCKET", dir.join("control.sock"));
+        // Its own socket path, passed in: no process-wide environment change while other tests run.
+        let sock = dir.join("control.sock");
         let dispatch: Dispatch = std::sync::Arc::new(|tool, args| {
             Box::pin(async move {
                 match tool.as_str() {
@@ -625,36 +649,34 @@ mod tests {
                 }
             })
         });
-        let h = start_control(dispatch).unwrap();
+        let h = start_control_at(sock.clone(), dispatch).unwrap();
         tokio::time::sleep(Duration::from_millis(50)).await;
         use std::os::unix::fs::PermissionsExt;
-        let mode = std::fs::metadata(control_socket_path())
-            .unwrap()
-            .permissions()
-            .mode();
+        let mode = std::fs::metadata(&sock).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o600);
-        let ok = call_app("bob_complete".into(), json!({"text": "see you"}))
+        let ok = call_app_at(&sock, "bob_complete".into(), json!({"text": "see you"}))
             .await
             .unwrap();
         assert_eq!(ok["suggestion"], "see you soon");
         assert_eq!(
-            call_app("bob_status".into(), json!({})).await.unwrap_err(),
+            call_app_at(&sock, "bob_status".into(), json!({}))
+                .await
+                .unwrap_err(),
             "nope"
         );
         let calls = crate::audit::recent(Some("mcp.call"), 10);
         assert!(calls
             .iter()
             .any(|e| e.detail["tool"] == "bob_complete" && e.detail["chars"] == 7));
-        stop_control(Some(h));
-        assert!(!control_socket_path().exists());
-        let err = call_app("bob_status".into(), json!({})).await.unwrap_err();
+        stop_control_at(&sock, Some(h));
+        assert!(!sock.exists());
+        let err = call_app_at(&sock, "bob_status".into(), json!({}))
+            .await
+            .unwrap_err();
         assert!(err.contains("Settings > AI agents"), "{err}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// Random lines on the control socket: valid and invalid requests, invalid UTF-8, deep nesting, unknown
-    /// tools. Every line gets exactly one JSON answer, valid requests past the rate limit are refused, an
-    /// oversized line is answered and closes the connection, and the server task ends without a panic.
     /// Code review SEC-11: two connections share one limit.
     #[tokio::test]
     async fn connections_share_one_rate_limit() {
@@ -688,6 +710,9 @@ mod tests {
         );
     }
 
+    /// Random lines on the control socket: valid and invalid requests, invalid UTF-8, deep nesting, unknown
+    /// tools. Every line gets exactly one JSON answer, valid requests past the rate limit are refused, an
+    /// oversized line is answered and closes the connection, and the server task ends without a panic.
     #[tokio::test]
     async fn the_control_server_survives_random_input() {
         use rand::{Rng, SeedableRng};
