@@ -73,6 +73,19 @@ public struct CapturePolicy: Sendable {
 public final class ScreenContext: @unchecked Sendable {
     /// BOB's own processes are never captured.
     static let ownBundleIds: Set<String> = ["dev.bob.assistant", "dev.bob.assistant.native"]
+    /// System surfaces that often show codes and secrets: notification banners (2FA codes), password and
+    /// Keychain prompts, the login window. Never captured, whatever the settings (code review SEC-10).
+    static let systemBundleIds: Set<String> = [
+        "com.apple.notificationcenterui",
+        "com.apple.UserNotificationCenter",
+        "com.apple.SecurityAgent",
+        "com.apple.loginwindow",
+    ]
+
+    /// Everything that is never captured: the user's quiet apps, BOB, and the system surfaces above.
+    public static func excluded(quietApps: [String]) -> Set<String> {
+        Set(quietApps).union(ownBundleIds).union(systemBundleIds)
+    }
     /// Longest side of a captured image, in pixels: enough for OCR, bounded cost.
     static let maxPixels = 2800
 
@@ -85,7 +98,7 @@ public final class ScreenContext: @unchecked Sendable {
 
     public func configure(scope: ContextScope, exclude: [String]) {
         policy.scope = scope
-        policy.exclude = Set(exclude).union(Self.ownBundleIds)
+        policy.exclude = Self.excluded(quietApps: exclude)
         policy.lastKey = nil  // capture fresh at the next event
     }
 

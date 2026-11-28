@@ -118,3 +118,21 @@ struct AttachRetryTests {
         #expect(!AttachRetry.subscribed(.apiDisabled))
     }
 }
+
+/// Code review SEC-10: notification banners, password prompts and the login window are never captured.
+@Suite("Screen capture exclusions")
+struct ScreenExclusionTests {
+    @Test func systemSurfacesAndBobAreAlwaysExcluded() {
+        let ex = ScreenContext.excluded(quietApps: ["com.apple.Terminal"])
+        for id in ["com.apple.notificationcenterui", "com.apple.SecurityAgent", "com.apple.loginwindow",
+                   "com.apple.UserNotificationCenter", "dev.bob.assistant", "dev.bob.assistant.native",
+                   "com.apple.Terminal"] {
+            #expect(ex.contains(id), "\(id)")
+        }
+        var policy = CapturePolicy()
+        policy.scope = .allScreens
+        policy.exclude = ex
+        #expect(!policy.shouldCapture(appBundleId: "com.apple.notificationcenterui", windowTitle: nil, secure: false, now: Date()))
+        #expect(policy.shouldCapture(appBundleId: "com.apple.mail", windowTitle: nil, secure: false, now: Date()))
+    }
+}

@@ -5,6 +5,8 @@ All notable changes to BOB. The format follows [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 ### Security
+- Screen context ("All screens") never captures notification banners (2FA codes), password prompts or the
+  login window.
 - A brain endpoint with a password or key in its address is refused; the API key field keeps keys in the
   Keychain instead of the settings file.
 - More apps are quiet by default: the KeePassXC, Enpass, LastPass and Proton Pass password managers and the Hyper

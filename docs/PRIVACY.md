@@ -32,7 +32,7 @@ feature that changes the answer.
 | Your profile | local `profile.md` (0600), edited in Personalize; sent only to allowed brains, redacted | yes, locally |
 | Tone, language, visible-context scope, Ghost layers | local `context-settings.json` | yes, locally |
 | Window title, text after the cursor (up to 400 characters) | in memory; to allowed brains, redacted | no |
-| Text recognized on screen (opt-in, up to 4,000 characters, 90 s lifetime) | in memory; to allowed brains, redacted. Screenshots stay in memory for the OCR call only | no |
+| Text recognized on screen (opt-in, up to 4,000 characters, 90 s lifetime) | in memory; to allowed brains, redacted. Screenshots stay in memory for the OCR call only. Never captured: quiet apps, BOB, notification banners (they often show 2FA codes), password and Keychain prompts, and the login window | no |
 | Selected text (Selection Actions) | read only when you press the hotkey; sent to the Selection brain. Cloud brains never receive text with credential-like tokens: the action is refused (redacting would write "[redacted]" into your document) | not stored |
 | Explain and Reply | same as Selection Actions; the answer is shown in BOB's panel and goes to the clipboard only when you choose Copy | not stored |
 | Clipboard (Selection Actions fallback) | borrowed for Cmd+C / Cmd+V when an app hides its selection from Accessibility, then restored item by item | not stored |
