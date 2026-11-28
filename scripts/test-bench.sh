@@ -38,6 +38,12 @@ out="bench-results/local/testbench/$(date +%Y%m%d-%H%M%S)-seed$seed"
 work=/tmp/bob-bench
 
 [ -d "$app" ] || { echo "Build the dev app first: make app"; exit 1; }
+# A dev app older than the code would test old behavior (it happened: three runs on a day-old build).
+newer=$(find src-tauri/src native/bob-native/Sources -newer "$app/Contents/MacOS/bob" -type f | head -1)
+if [ -n "$newer" ]; then
+  echo "The dev app is older than the code ($newer changed since). Rebuild it first: make app"
+  exit 1
+fi
 if pgrep -f "$app/Contents/MacOS/bob" >/dev/null; then
   echo "A test BOB from an earlier run is still running; stop it first: pkill -f '$app/Contents/MacOS/bob'"
   exit 1

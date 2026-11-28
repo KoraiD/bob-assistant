@@ -347,3 +347,12 @@ needs the stop reason from the brain client), GluedWord 1 to 4 and DoubleSpace 0
 (the text after the caret that decides a gap chip's space is read late), WrongInsert 0.4 to 0.6. Two steps
 mattered most besides the fixes themselves: hiding a chip as soon as its last word is taken (an extra Shift+Tab
 went to a chip that was already used up), and taking a gap chip's words with the space after them ("latera").
+
+## Test Bench with the late editor, before Batch B (2026-11-28)
+Two 20-minute Test Bench runs (`make test-bench`, profiles plain, smart quotes and late) ran on a dev build from
+2026-11-27, before the Batch B fixes; they are the baseline for the runs after it.
+| Run | Brain | Keys | Suggestions | Accepts (as expected) | Findings per 1000 keys | By kind |
+|---|---|---|---|---|---|---|
+| seed 7101 | fake | 3,567 | 1,496 | 606 (565) | 14.0 | accept_mismatch 38, chip_after_escape 9, text_mismatch 3 |
+| seed 7102 | built-in model | 3,849 | 1,425 | 803 (758) | 15.3 | accept_mismatch 42, chip_after_escape 9, text_mismatch 8 |
+`scripts/test-bench.sh` now refuses a dev app that is older than the code.
