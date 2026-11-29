@@ -140,7 +140,10 @@ public enum CoreCommand: Equatable, Sendable {
     case menuStatus(text: String, busy: Bool, error: Bool)
     case hideMenu
     case replaceSelection(expected: String, text: String)
-    case setHotkey(Hotkey)
+    /// `nil` turns the shortcut off (protocol v6).
+    case setHotkey(Hotkey?)
+    /// Remap the Ghost keys; roles keep the names tab (accept word), shift_tab (accept all), escape (dismiss).
+    case setGhostKeys(acceptWord: Hotkey?, acceptAll: Hotkey?, dismiss: Hotkey?)
     case setActionHotkeys([ActionHotkey])
     case setDictation(hotkey: Hotkey?, modelPath: String?, language: String, prompt: String?, sounds: Bool)
     case copyText(text: String)
@@ -391,7 +394,11 @@ extension CoreCommand: Codable {
         case "replace_selection":
             self = .replaceSelection(expected: try c.decode(String.self, forKey: Keys("expected")),
                                      text: try c.decode(String.self, forKey: Keys("text")))
-        case "set_hotkey": self = .setHotkey(try c.decode(Hotkey.self, forKey: Keys("hotkey")))
+        case "set_hotkey": self = .setHotkey(try c.decodeIfPresent(Hotkey.self, forKey: Keys("hotkey")))
+        case "set_ghost_keys":
+            self = .setGhostKeys(acceptWord: try c.decodeIfPresent(Hotkey.self, forKey: Keys("accept_word")),
+                                 acceptAll: try c.decodeIfPresent(Hotkey.self, forKey: Keys("accept_all")),
+                                 dismiss: try c.decodeIfPresent(Hotkey.self, forKey: Keys("dismiss")))
         case "set_action_hotkeys":
             self = .setActionHotkeys(try c.decode([ActionHotkey].self, forKey: Keys("hotkeys")))
         case "set_dictation":
@@ -463,6 +470,11 @@ extension CoreCommand: Codable {
         case let .setHotkey(hotkey):
             try c.encode("set_hotkey", forKey: Keys("type"))
             try c.encode(hotkey, forKey: Keys("hotkey"))
+        case let .setGhostKeys(acceptWord, acceptAll, dismiss):
+            try c.encode("set_ghost_keys", forKey: Keys("type"))
+            try c.encode(acceptWord, forKey: Keys("accept_word"))
+            try c.encode(acceptAll, forKey: Keys("accept_all"))
+            try c.encode(dismiss, forKey: Keys("dismiss"))
         case let .setActionHotkeys(hotkeys):
             try c.encode("set_action_hotkeys", forKey: Keys("type"))
             try c.encode(hotkeys, forKey: Keys("hotkeys"))

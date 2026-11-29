@@ -27,6 +27,7 @@ Requirements use EARS notation. IDs (`GT-n`) are referenced by tests and the des
 - **GT-10** WHILE a chip is visible, WHEN the user presses Tab, THE System SHALL insert the next word of the chip and keep the remainder visible, then re-request.
 - **GT-11** WHILE a chip is visible, WHEN the user presses Shift+Tab, THE System SHALL insert the whole chip.
 - **GT-12** WHILE a chip is visible, WHEN the user presses Esc, THE System SHALL dismiss the chip.
+- **GT-12a** The keys in GT-10 to GT-12 are the defaults. The user can remap or turn off each of them; a key is swallowed only on an exact match of key code and modifiers.
 - **GT-13** WHILE no chip is visible, THE System SHALL NOT swallow any key event.
 - **GT-14** THE System SHALL insert accepted text using synthetic Unicode key events, falling back to AX replacement and then clipboard paste with clipboard restore.
 

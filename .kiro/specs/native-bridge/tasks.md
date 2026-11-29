@@ -12,3 +12,4 @@ Plan task 2.
 - [x] 6. Test chip at the caret in TextEdit and Notes
 - [ ] 7. (owner check) Compatibility matrix (procedure written; needs the owner to run `make probe` per app) in `docs/COMPATIBILITY.md` (TextEdit, Notes, Mail, Safari, Chrome, VS Code, Slack) (_NB-9_)
 - [ ] 8. (owner check) Resolve spike questions: TCC attribution of nested helper (needs the packaged app, Task 10); whisper-server availability (Task 8)
+- [x] Protocol 6 (shortcuts): `set_hotkey` optional (null = off), `set_ghost_keys`; `tab`, `shift_tab`, `escape` are roles; fixtures and version tests updated on both sides

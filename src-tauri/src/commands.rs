@@ -690,6 +690,108 @@ pub async fn dictation_set_settings(
     Ok(())
 }
 
+// ---- Shortcuts (one list for Ghost keys, Selection and Dictation) ----
+fn shortcut_stores(
+    ghost: &GhostHandle,
+    selection: &crate::selection::engine::SelectionHandle,
+    dictation: &crate::dictation::engine::DictationHandle,
+) -> crate::shortcuts::Stores {
+    crate::shortcuts::Stores {
+        keys: ghost.settings().keys,
+        selection: selection.settings(),
+        dictation: dictation.settings(),
+    }
+}
+/// Shortcut id to hotkey, for the audit entry (key codes and modifier names only).
+fn shortcut_map(
+    stores: &crate::shortcuts::Stores,
+) -> std::collections::BTreeMap<String, Option<crate::selection::actions::HotkeySetting>> {
+    crate::shortcuts::list(stores)
+        .into_iter()
+        .filter(|e| !e.fixed)
+        .map(|e| (e.id, e.hotkey))
+        .collect()
+}
+/// Write what a shortcut change touched and tell the helper.
+fn shortcut_commit(
+    app: &AppHandle,
+    ghost: &GhostHandle,
+    selection: &crate::selection::engine::SelectionHandle,
+    dictation: &crate::dictation::engine::DictationHandle,
+    bridge: &crate::native_ipc::Bridge,
+    old: &crate::shortcuts::Stores,
+    change: crate::shortcuts::Change,
+) -> Result<Vec<crate::shortcuts::ShortcutEntry>, String> {
+    use crate::shortcuts::Push;
+    crate::audit::settings(
+        "settings.shortcuts",
+        &shortcut_map(old),
+        &shortcut_map(&change.stores),
+    );
+    for push in &change.pushes {
+        match push {
+            Push::GhostKeys => {
+                ghost.set_keys(change.stores.keys.clone());
+                let _ = bridge.send(&ghost.keys_command());
+            }
+            Push::SelectionHotkey | Push::ActionHotkeys => {
+                selection
+                    .set_settings(change.stores.selection.clone())
+                    .map_err(|e| format!("cannot save the settings: {e}"))?;
+                let _ = bridge.send(&selection.hotkey_command());
+                let _ = bridge.send(&selection.action_hotkeys_command());
+            }
+            Push::Dictation => {
+                dictation
+                    .set_settings(change.stores.dictation.clone())
+                    .map_err(|e| format!("cannot save the settings: {e}"))?;
+                push_dictation(app);
+            }
+        }
+    }
+    Ok(crate::shortcuts::list(&shortcut_stores(
+        ghost, selection, dictation,
+    )))
+}
+#[tauri::command]
+pub async fn shortcuts_get(
+    ghost: State<'_, GhostHandle>,
+    selection: State<'_, crate::selection::engine::SelectionHandle>,
+    dictation: State<'_, crate::dictation::engine::DictationHandle>,
+) -> Result<Vec<crate::shortcuts::ShortcutEntry>, String> {
+    Ok(crate::shortcuts::list(&shortcut_stores(
+        &ghost, &selection, &dictation,
+    )))
+}
+/// Change one shortcut (`hotkey` null turns it off). Refusals come back as one plain sentence.
+#[tauri::command]
+pub async fn shortcuts_set(
+    app: AppHandle,
+    ghost: State<'_, GhostHandle>,
+    selection: State<'_, crate::selection::engine::SelectionHandle>,
+    dictation: State<'_, crate::dictation::engine::DictationHandle>,
+    bridge: State<'_, crate::native_ipc::Bridge>,
+    id: String,
+    hotkey: Option<crate::selection::actions::HotkeySetting>,
+) -> Result<Vec<crate::shortcuts::ShortcutEntry>, String> {
+    let old = shortcut_stores(&ghost, &selection, &dictation);
+    let change = crate::shortcuts::set(&old, &id, hotkey).map_err(|e| e.to_string())?;
+    shortcut_commit(&app, &ghost, &selection, &dictation, &bridge, &old, change)
+}
+/// Restore one shortcut's default.
+#[tauri::command]
+pub async fn shortcuts_reset(
+    app: AppHandle,
+    ghost: State<'_, GhostHandle>,
+    selection: State<'_, crate::selection::engine::SelectionHandle>,
+    dictation: State<'_, crate::dictation::engine::DictationHandle>,
+    bridge: State<'_, crate::native_ipc::Bridge>,
+    id: String,
+) -> Result<Vec<crate::shortcuts::ShortcutEntry>, String> {
+    let old = shortcut_stores(&ghost, &selection, &dictation);
+    let change = crate::shortcuts::reset(&old, &id).map_err(|e| e.to_string())?;
+    shortcut_commit(&app, &ghost, &selection, &dictation, &bridge, &old, change)
+}
 /// The last dictation while it is still in memory (two minutes), for "Copy last dictation".
 #[tauri::command]
 pub async fn dictation_last(

@@ -111,7 +111,7 @@ public final class HelperRuntime: @unchecked Sendable {
             }
             TextInserter.insert(text)
         case let .postKey(key):
-            TextInserter.post(key)
+            TextInserter.post(key, bindings: keyTap.currentBindings)
         case let .captureKeys(active):
             keyTap.isCapturing = active
             // While a suggestion is visible, re-check the field a few times a second: some apps (Chrome,
@@ -176,10 +176,17 @@ public final class HelperRuntime: @unchecked Sendable {
         case let .orb(state, text):
             orb.show(state, text: text, caretAX: lastCaret)
         case let .setHotkey(hotkey):
+            // Nil turns the Selection shortcut off: nothing is registered and nothing is swallowed.
+            guard let hotkey else {
+                hotkeys.unregister(.selection)
+                break
+            }
             if !hotkeys.register(hotkey) {
                 try? client?.send(NativeEvent.error(message: "hotkey unavailable"))
                 hotkeys.register(HotkeyCenter.defaultHotkey)
             }
+        case let .setGhostKeys(acceptWord, acceptAll, dismiss):
+            keyTap.setBindings(GhostKeyBindings(acceptWord: acceptWord, acceptAll: acceptAll, dismiss: dismiss))
         case let .setActionHotkeys(list):
             let failed = hotkeys.registerActions(list)
             if !failed.isEmpty {

@@ -118,9 +118,9 @@ impl Shared {
     fn command(&self) -> CoreCommand {
         let s = self.settings();
         CoreCommand::SetDictation {
-            hotkey: s.enabled.then(|| Hotkey {
-                key_code: s.hotkey.key_code,
-                modifiers: s.hotkey.modifiers.clone(),
+            hotkey: s.hotkey.as_ref().filter(|_| s.enabled).map(|h| Hotkey {
+                key_code: h.key_code,
+                modifiers: h.modifiers.clone(),
             }),
             model_path: if s.enabled && !self.unloaded.load(Ordering::SeqCst) {
                 self.loadable_model(&s).map(|p| p.display().to_string())

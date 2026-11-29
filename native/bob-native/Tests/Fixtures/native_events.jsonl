@@ -1,4 +1,4 @@
-{"type":"hello","version":5,"pid":4242}
+{"type":"hello","version":6,"pid":4242}
 {"type":"permissions","accessibility":true,"microphone":"granted","screen_recording":false}
 {"type":"permissions","accessibility":false,"microphone":"undetermined","screen_recording":true}
 {"type":"focus","app_bundle_id":"com.apple.TextEdit","app_name":"TextEdit","secure":false,"editable":true}

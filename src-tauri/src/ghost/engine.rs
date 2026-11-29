@@ -300,6 +300,19 @@ impl GhostHandle {
         self.shared.save_settings();
     }
 
+    /// Replace the three Ghost keys (persisted). The caller pushes `keys_command()` to the helper.
+    pub fn set_keys(&self, keys: super::settings::GhostKeys) {
+        self.shared
+            .settings
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .keys = keys;
+        self.shared.save_settings();
+    }
+    /// The command that tells the helper which keys to capture; sent after every helper (re)start.
+    pub fn keys_command(&self) -> CoreCommand {
+        self.settings().keys.command()
+    }
     pub fn settings(&self) -> GhostSettings {
         self.shared
             .settings

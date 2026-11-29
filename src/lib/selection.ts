@@ -14,7 +14,7 @@ export interface CustomAction {
 }
 
 export interface SelectionSettings {
-  hotkey: HotkeySetting;
+  hotkey: HotkeySetting | null;
   custom: CustomAction[];
   /** Show the result first; Enter replaces, Esc discards. */
   preview: boolean;
@@ -60,7 +60,8 @@ export function actionHotkeyPreset(h: HotkeySetting | null | undefined): (typeof
   return ACTION_HOTKEYS.find((p) => key(p.hotkey) === key(h));
 }
 /** The preset matching `h` (modifier order does not matter), or undefined for a custom one. */
-export function hotkeyPreset(h: HotkeySetting): (typeof HOTKEYS)[number] | undefined {
+export function hotkeyPreset(h: HotkeySetting | null): (typeof HOTKEYS)[number] | undefined {
+  if (!h) return undefined;
   const key = (x: HotkeySetting) => `${x.key_code}:${[...x.modifiers].map((m) => m.toLowerCase()).sort().join("+")}`;
   return HOTKEYS.find((p) => key(p.hotkey) === key(h));
 }

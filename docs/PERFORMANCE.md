@@ -304,6 +304,11 @@ which now delays only the chip, never a key.
 **Changes:** the key tap runs on its own thread (`dev.bob.keytap`, user-interactive) and still only reads atomic
 flags; Accessibility calls time out after 0.4 s; a snapshot reads the text once.
 
+## Remappable Ghost keys (protocol 6, 2026-11-29)
+The tap callback still only reads locked state and returns. The Ghost bindings sit in an `OSAllocatedUnfairLock`
+like the capture flag; the callback copies three small optional structs and compares at most three key codes and
+four modifier flags. No allocation, I/O or Accessibility call. No new measurement was taken (same lock type,
+three comparisons); `swift test` still passes the stall and key tap tests.
 ## Model check before loading (code review SEC-13, 2026-11-27)
 BOB now hashes a model file (SHA-256) once per launch before llama-server or the helper's whisper loads it; a file
 it downloaded itself counts as checked. The check runs before the model server starts, so it adds to the time

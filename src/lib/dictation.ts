@@ -9,7 +9,7 @@ export interface DictationSettings {
   enabled: boolean;
   model: string;
   language: string;
-  hotkey: HotkeySetting;
+  hotkey: HotkeySetting | null;
   cleanup: Cleanup;
   tap_to_toggle: boolean;
   vocabulary: string[];

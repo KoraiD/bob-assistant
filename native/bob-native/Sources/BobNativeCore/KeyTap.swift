@@ -8,6 +8,91 @@ public enum MenuKey: Equatable, Sendable {
     case up, down, enter, escape
 }
 
+/// One Ghost Text key: a key code plus the four modifiers that must match exactly (protocol v6).
+public struct KeyBinding: Equatable, Sendable {
+    public var keyCode: Int64
+    public var shift: Bool
+    public var cmd: Bool
+    public var ctrl: Bool
+    public var option: Bool
+    public init(keyCode: Int64, shift: Bool = false, cmd: Bool = false, ctrl: Bool = false, option: Bool = false) {
+        self.keyCode = keyCode
+        self.shift = shift
+        self.cmd = cmd
+        self.ctrl = ctrl
+        self.option = option
+    }
+    /// From the wire form. Nil for an unusable key code or an unknown modifier name (the role is then off).
+    public init?(_ hotkey: Hotkey) {
+        guard (0...0x7F).contains(hotkey.keyCode) else { return nil }
+        var b = KeyBinding(keyCode: Int64(hotkey.keyCode))
+        for name in hotkey.modifiers {
+            switch name.lowercased() {
+            case "shift": b.shift = true
+            case "cmd", "command": b.cmd = true
+            case "control", "ctrl": b.ctrl = true
+            case "option", "alt": b.option = true
+            default: return nil
+            }
+        }
+        self = b
+    }
+    /// The flags to post for this key.
+    var cgFlags: CGEventFlags {
+        var f: CGEventFlags = []
+        if shift { f.insert(.maskShift) }
+        if cmd { f.insert(.maskCommand) }
+        if ctrl { f.insert(.maskControl) }
+        if option { f.insert(.maskAlternate) }
+        return f
+    }
+    /// Exact match: the key code and each of the four modifiers. Caps Lock and the numeric-pad flag are
+    /// ignored; Fn is handled by the caller.
+    func matches(keyCode: Int64, flags: CGEventFlags) -> Bool {
+        self.keyCode == keyCode
+            && shift == flags.contains(.maskShift) && cmd == flags.contains(.maskCommand)
+            && ctrl == flags.contains(.maskControl) && option == flags.contains(.maskAlternate)
+    }
+}
+/// The three Ghost Text keys. Roles keep the wire names: `tab` accepts a word, `shiftTab` accepts all,
+/// `escape` dismisses. A nil binding is a role that is off: its key is never swallowed.
+public struct GhostKeyBindings: Equatable, Sendable {
+    public var acceptWord: KeyBinding?
+    public var acceptAll: KeyBinding?
+    public var dismiss: KeyBinding?
+    public init(acceptWord: KeyBinding? = nil, acceptAll: KeyBinding? = nil, dismiss: KeyBinding? = nil) {
+        self.acceptWord = acceptWord
+        self.acceptAll = acceptAll
+        self.dismiss = dismiss
+    }
+    /// Tab, Shift+Tab, Esc: what the helper uses until the core says otherwise.
+    public static let defaults = GhostKeyBindings(
+        acceptWord: KeyBinding(keyCode: KeyDecision.tabKeyCode),
+        acceptAll: KeyBinding(keyCode: KeyDecision.tabKeyCode, shift: true),
+        dismiss: KeyBinding(keyCode: KeyDecision.escapeKeyCode))
+    public init(acceptWord: Hotkey?, acceptAll: Hotkey?, dismiss: Hotkey?) {
+        self.init(acceptWord: acceptWord.flatMap(KeyBinding.init), acceptAll: acceptAll.flatMap(KeyBinding.init),
+                  dismiss: dismiss.flatMap(KeyBinding.init))
+    }
+    /// The role whose key this is, exactly. No allocation: it runs inside the event tap callback.
+    func role(keyCode: Int64, flags: CGEventFlags) -> Key? {
+        if let b = acceptWord, b.matches(keyCode: keyCode, flags: flags) { return .tab }
+        if let b = acceptAll, b.matches(keyCode: keyCode, flags: flags) { return .shiftTab }
+        if let b = dismiss, b.matches(keyCode: keyCode, flags: flags) { return .escape }
+        return nil
+    }
+    func usesKeyCode(_ keyCode: Int64) -> Bool {
+        acceptWord?.keyCode == keyCode || acceptAll?.keyCode == keyCode || dismiss?.keyCode == keyCode
+    }
+    /// The binding to re-post for a role; the default when the role is off.
+    public func binding(for key: Key) -> KeyBinding {
+        switch key {
+        case .tab: return acceptWord ?? Self.defaults.acceptWord ?? KeyBinding(keyCode: KeyDecision.tabKeyCode)
+        case .shiftTab: return acceptAll ?? Self.defaults.acceptAll ?? KeyBinding(keyCode: KeyDecision.tabKeyCode, shift: true)
+        case .escape: return dismiss ?? Self.defaults.dismiss ?? KeyBinding(keyCode: KeyDecision.escapeKeyCode)
+        }
+    }
+}
 /// Which keys the helper may swallow, and when (GT-10 to GT-13, SA-4). Pure, so it is unit-testable.
 public enum KeyDecision: Equatable, Sendable {
     case pass
@@ -23,7 +108,7 @@ public enum KeyDecision: Equatable, Sendable {
 
     /// Modifiers that make a key press a shortcut we must never steal (Cmd+Tab, Ctrl+Tab, Option+Esc...).
     /// Fn is included for Tab/Esc; arrow keys always carry it, so the menu check strips it first.
-    static let blocking: CGEventFlags = [.maskCommand, .maskControl, .maskAlternate, .maskSecondaryFn]
+    static let functionKeyCodes: Set<Int64> = [122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111, 105, 107, 113, 106, 64, 79, 80, 90]
     static let blockingForMenu: CGEventFlags = [.maskCommand, .maskControl, .maskAlternate]
 
     /// - Parameters:
@@ -32,8 +117,10 @@ public enum KeyDecision: Equatable, Sendable {
     ///   - capturing: the core asked for capture (a chip is visible).
     ///   - synthetic: the event was posted by BOB itself (text insertion).
     ///   - menuOpen: the Selection Actions menu is visible; it takes precedence over Ghost capture.
+    ///   - bindings: the Ghost keys. A key is swallowed only on an exact match of key code and the four
+    ///     modifiers, so Cmd+Tab never triggers a Tab binding.
     public static func decide(keyCode: Int64, flags: CGEventFlags, capturing: Bool, synthetic: Bool = false,
-                              menuOpen: Bool = false) -> KeyDecision {
+                              menuOpen: Bool = false, bindings: GhostKeyBindings = .defaults) -> KeyDecision {
         guard !synthetic else { return .pass }
         if menuOpen {
             guard flags.isDisjoint(with: blockingForMenu) else { return .pass }
@@ -47,12 +134,11 @@ public enum KeyDecision: Equatable, Sendable {
             default: return .pass
             }
         }
-        guard capturing, flags.isDisjoint(with: blocking) else { return .pass }
-        switch keyCode {
-        case tabKeyCode: return .swallow(flags.contains(.maskShift) ? .shiftTab : .tab)
-        case escapeKeyCode: return flags.contains(.maskShift) ? .pass : .swallow(.escape)
-        default: return .pass
-        }
+        guard capturing else { return .pass }
+        // Function keys carry the Fn flag on a Mac keyboard; on any other key it means a different shortcut.
+        if flags.contains(.maskSecondaryFn), !functionKeyCodes.contains(keyCode) { return .pass }
+        if let role = bindings.role(keyCode: keyCode, flags: flags) { return .swallow(role) }
+        return .pass
     }
 }
 
@@ -65,10 +151,11 @@ public enum EditDecision {
     /// Up/Down, Forward Delete, Return, Enter, Tab and Esc when they are not swallowed.
     static let otherKeyCodes: Set<Int64> = [123, 124, 125, 126, 115, 119, 116, 121, 117, 36, 76, 48, 53]
 
-    public static func classify(keyCode: Int64, flags: CGEventFlags, text: String) -> (EditKind, String?)? {
+    public static func classify(keyCode: Int64, flags: CGEventFlags, text: String,
+                                bindings: GhostKeyBindings = .defaults) -> (EditKind, String?)? {
         if !flags.isDisjoint(with: [.maskCommand, .maskControl]) { return (.other, nil) }
         if keyCode == backspaceKeyCode { return flags.contains(.maskAlternate) ? (.other, nil) : (.backspace, nil) }
-        if otherKeyCodes.contains(keyCode) { return (.other, nil) }
+        if otherKeyCodes.contains(keyCode) || bindings.usesKeyCode(keyCode) { return (.other, nil) }
         guard !text.isEmpty else { return nil }
         // Function keys report characters in the private use area; control characters are not text.
         if text.unicodeScalars.contains(where: { (0xF700...0xF8FF).contains($0.value) }) { return nil }
@@ -89,6 +176,9 @@ public final class KeyTap: @unchecked Sendable {
     /// The user's own keys that went to apps, and that count when a key was last swallowed.
     private let passed = OSAllocatedUnfairLock(initialState: (total: UInt64(0), atSwallow: UInt64(0)))
     private let menuOpen = OSAllocatedUnfairLock(initialState: false)
+    /// The Ghost keys. Read in the callback under the same kind of lock as the flags: a copy of three small
+    /// optional structs, no allocation.
+    private let bindings = OSAllocatedUnfairLock(initialState: GhostKeyBindings.defaults)
     /// Called on the main run loop for every swallowed menu key.
     public var onMenuKey: ((MenuKey) -> Void)?
 
@@ -112,6 +202,9 @@ public final class KeyTap: @unchecked Sendable {
         set { capturing.withLock { $0 = newValue } }
     }
 
+    /// Replace the Ghost keys (main thread).
+    public func setBindings(_ new: GhostKeyBindings) { bindings.withLock { $0 = new } }
+    public var currentBindings: GhostKeyBindings { bindings.withLock { $0 } }
     public var isInstalled: Bool { tap != nil }
     /// How many of the user's own keys have gone to apps (code review GT-09: a typo fix waits for none).
     public var passedKeys: UInt64 { passed.withLock { $0.total } }
@@ -176,14 +269,16 @@ public final class KeyTap: @unchecked Sendable {
         let capturing = isCapturing
         let synthetic = event.getIntegerValueField(.eventSourceUserData) == bobSyntheticEventMarker
         let menuOpen = isMenuOpen
+        let keys = bindings.withLock { $0 }
         let decision = KeyDecision.decide(keyCode: keyCode, flags: event.flags, capturing: capturing,
-                                          synthetic: synthetic, menuOpen: menuOpen)
+                                          synthetic: synthetic, menuOpen: menuOpen, bindings: keys)
         switch decision {
         case .pass:
             if !synthetic { passed.withLock { $0.total &+= 1 } }
             // While a chip is shown, tell the core what the key does before Accessibility reports it.
             if capturing, !synthetic, !menuOpen, let callback = onEdit,
-               let (kind, text) = EditDecision.classify(keyCode: keyCode, flags: event.flags, text: typedText(event)) {
+               let (kind, text) = EditDecision.classify(keyCode: keyCode, flags: event.flags, text: typedText(event),
+                                     bindings: keys) {
                 DispatchQueue.main.async { callback(kind, text) }
             }
             return Unmanaged.passUnretained(event)

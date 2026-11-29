@@ -110,15 +110,25 @@ impl Default for HotkeySetting {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SelectionSettings {
-    pub hotkey: HotkeySetting,
+    /// The menu hotkey. A missing field means the default (Cmd+Shift+J); an explicit `null` means off.
+    pub hotkey: Option<HotkeySetting>,
     pub custom: Vec<CustomAction>,
     /// Show the result first: Enter replaces, Esc discards (proposal 6). Off by default.
     pub preview: bool,
 }
 
+impl Default for SelectionSettings {
+    fn default() -> Self {
+        Self {
+            hotkey: Some(HotkeySetting::default()),
+            custom: Vec::new(),
+            preview: false,
+        }
+    }
+}
 impl SelectionSettings {
     pub fn load(path: &Path) -> Self {
         match std::fs::read_to_string(path) {
@@ -173,7 +183,7 @@ impl SelectionSettings {
             .take(MAX_CUSTOM)
             .collect();
         // A shortcut must be usable and unique: not the menu hotkey, not another action's.
-        let mut taken = vec![self.hotkey.clone()];
+        let mut taken: Vec<HotkeySetting> = self.hotkey.iter().cloned().collect();
         for c in &mut self.custom {
             if let Some(h) = c.hotkey.take() {
                 if h.is_acceptable() && !taken.iter().any(|t| t.same_as(&h)) {
@@ -413,13 +423,14 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("bob-sel-{}", rand::random::<u32>()));
         let p = dir.join(SETTINGS_FILE);
         let d = SelectionSettings::load(&p);
-        assert_eq!(d.hotkey.key_code, 38);
-        assert_eq!(d.hotkey.modifiers, vec!["cmd", "shift"]);
+        let h = d.hotkey.clone().unwrap();
+        assert_eq!(h.key_code, 38);
+        assert_eq!(h.modifiers, vec!["cmd", "shift"]);
         let s = SelectionSettings {
-            hotkey: HotkeySetting {
+            hotkey: Some(HotkeySetting {
                 key_code: 49,
                 modifiers: vec!["control".into(), "option".into()],
-            },
+            }),
             custom: vec![CustomAction {
                 label: "Emoji".into(),
                 instruction: "Add fitting emoji.".into(),
@@ -437,6 +448,18 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    #[test]
+    fn an_old_file_keeps_its_hotkey_and_null_turns_it_off() {
+        let old: SelectionSettings =
+            serde_json::from_str(r#"{"hotkey":{"key_code":38,"modifiers":["cmd","shift"]}}"#)
+                .unwrap();
+        assert_eq!(old.hotkey, Some(HotkeySetting::default()));
+        let missing: SelectionSettings = serde_json::from_str(r#"{"preview":true}"#).unwrap();
+        assert_eq!(missing.hotkey, Some(HotkeySetting::default()));
+        let off: SelectionSettings = serde_json::from_str(r#"{"hotkey":null}"#).unwrap();
+        assert_eq!(off.hotkey, None);
+        assert_eq!(off.sanitized().hotkey, None);
+    }
     fn hk(key_code: u32, modifiers: &[&str]) -> HotkeySetting {
         HotkeySetting {
             key_code,

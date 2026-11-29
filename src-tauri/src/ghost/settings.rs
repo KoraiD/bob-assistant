@@ -8,6 +8,8 @@
 //!
 //! Stored as `ghost-settings.json` in the app config directory (no text, only bundle identifiers).
 
+use crate::protocol::{CoreCommand, Hotkey};
+use crate::selection::actions::HotkeySetting;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -59,6 +61,84 @@ pub struct QuietApp {
     pub name: String,
 }
 
+/// macOS virtual key codes of the default Ghost keys.
+const KEY_TAB: u32 = 48;
+const KEY_ESCAPE: u32 = 53;
+/// The three Ghost Text keys. `None` turns that role off (its key is then never swallowed). A missing
+/// field in an old file means the default; an explicit `null` means off.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GhostKeys {
+    pub accept_word: Option<HotkeySetting>,
+    pub accept_all: Option<HotkeySetting>,
+    pub dismiss: Option<HotkeySetting>,
+}
+impl GhostKeys {
+    pub fn default_accept_word() -> HotkeySetting {
+        HotkeySetting {
+            key_code: KEY_TAB,
+            modifiers: vec![],
+        }
+    }
+    pub fn default_accept_all() -> HotkeySetting {
+        HotkeySetting {
+            key_code: KEY_TAB,
+            modifiers: vec!["shift".into()],
+        }
+    }
+    pub fn default_dismiss() -> HotkeySetting {
+        HotkeySetting {
+            key_code: KEY_ESCAPE,
+            modifiers: vec![],
+        }
+    }
+    /// A saved key the helper could not use (unknown key code or modifier name) falls back to the role's
+    /// default. This is not the rule for new input (see `shortcuts::validate`): old values still load.
+    fn sanitized(self) -> Self {
+        let usable = |h: &HotkeySetting| {
+            h.key_code <= 0x7F
+                && h.modifiers.len() <= 4
+                && h.modifiers
+                    .iter()
+                    .all(|m| KNOWN_MODIFIERS.contains(&m.as_str()))
+        };
+        let fix = |h: Option<HotkeySetting>, default: fn() -> HotkeySetting| match h {
+            Some(h) if !usable(&h) => Some(default()),
+            other => other,
+        };
+        Self {
+            accept_word: fix(self.accept_word, Self::default_accept_word),
+            accept_all: fix(self.accept_all, Self::default_accept_all),
+            dismiss: fix(self.dismiss, Self::default_dismiss),
+        }
+    }
+    /// The command that tells the helper which keys to capture.
+    pub fn command(&self) -> CoreCommand {
+        let wire = |h: &Option<HotkeySetting>| {
+            h.as_ref().map(|h| Hotkey {
+                key_code: h.key_code,
+                modifiers: h.modifiers.clone(),
+            })
+        };
+        CoreCommand::SetGhostKeys {
+            accept_word: wire(&self.accept_word),
+            accept_all: wire(&self.accept_all),
+            dismiss: wire(&self.dismiss),
+        }
+    }
+}
+const KNOWN_MODIFIERS: [&str; 7] = [
+    "cmd", "command", "shift", "option", "alt", "control", "ctrl",
+];
+impl Default for GhostKeys {
+    fn default() -> Self {
+        Self {
+            accept_word: Some(Self::default_accept_word()),
+            accept_all: Some(Self::default_accept_all()),
+            dismiss: Some(Self::default_dismiss()),
+        }
+    }
+}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct GhostSettings {
@@ -70,6 +150,8 @@ pub struct GhostSettings {
     pub mid_sentence: bool,
     /// Per-app chip nudges.
     pub chip_offsets: Vec<ChipOffset>,
+    /// Which keys accept a word, accept all and dismiss (default Tab, Shift+Tab, Esc).
+    pub keys: GhostKeys,
 }
 
 impl Default for GhostSettings {
@@ -86,6 +168,7 @@ impl Default for GhostSettings {
             typo_fixes: true,
             mid_sentence: true,
             chip_offsets: Vec::new(),
+            keys: GhostKeys::default(),
         }
     }
 }
@@ -141,10 +224,15 @@ impl GhostSettings {
     /// Missing file: defaults. Corrupt file: defaults, the bad file kept as `.corrupt`.
     pub fn load(path: &Path) -> Self {
         match std::fs::read_to_string(path) {
-            Ok(text) => serde_json::from_str(&text).unwrap_or_else(|_| {
-                crate::fsutil::set_aside_corrupt(path);
-                Self::default()
-            }),
+            Ok(text) => serde_json::from_str::<Self>(&text)
+                .map(|mut s| {
+                    s.keys = s.keys.sanitized();
+                    s
+                })
+                .unwrap_or_else(|_| {
+                    crate::fsutil::set_aside_corrupt(path);
+                    Self::default()
+                }),
             Err(_) => Self::default(),
         }
     }
@@ -203,6 +291,53 @@ mod tests {
         assert!(old.chip_offsets.is_empty());
     }
 
+    #[test]
+    fn old_files_get_the_default_keys_and_null_turns_a_key_off() {
+        let old: GhostSettings = serde_json::from_str(r#"{"enabled":true}"#).unwrap();
+        assert_eq!(old.keys, GhostKeys::default());
+        assert_eq!(old.keys.accept_word.as_ref().unwrap().key_code, 48);
+        let part: GhostSettings = serde_json::from_str(r#"{"keys":{"accept_all":null}}"#).unwrap();
+        assert_eq!(part.keys.accept_all, None);
+        assert_eq!(
+            part.keys.accept_word,
+            Some(GhostKeys::default_accept_word())
+        );
+        assert_eq!(part.keys.dismiss, Some(GhostKeys::default_dismiss()));
+    }
+    #[test]
+    fn unusable_saved_keys_fall_back_to_the_default_on_load() {
+        let dir = std::env::temp_dir().join(format!("bob-gk-{}", rand::random::<u32>()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("g.json");
+        std::fs::write(
+            &p,
+            r#"{"keys":{"accept_word":{"key_code":999,"modifiers":[]},"accept_all":{"key_code":96,"modifiers":["option"]}}}"#,
+        )
+        .unwrap();
+        let g = GhostSettings::load(&p);
+        assert_eq!(g.keys.accept_word, Some(GhostKeys::default_accept_word()));
+        assert_eq!(g.keys.accept_all.as_ref().unwrap().key_code, 96);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    #[test]
+    fn keys_command_carries_the_three_roles() {
+        let k = GhostKeys {
+            dismiss: None,
+            ..GhostKeys::default()
+        };
+        match k.command() {
+            CoreCommand::SetGhostKeys {
+                accept_word,
+                accept_all,
+                dismiss,
+            } => {
+                assert_eq!(accept_word.unwrap().key_code, 48);
+                assert_eq!(accept_all.unwrap().modifiers, vec!["shift"]);
+                assert!(dismiss.is_none());
+            }
+            other => panic!("{other:?}"),
+        }
+    }
     #[test]
     fn hand_typed_bundle_ids_are_checked() {
         let mut g = GhostSettings::default();

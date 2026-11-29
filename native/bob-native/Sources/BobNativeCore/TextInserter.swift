@@ -39,13 +39,15 @@ public enum TextInserter {
     }
 
     /// Give a swallowed key back to the app (code review GT-17), marked as BOB's own so the tap lets it pass.
-    public static func post(_ key: Key) {
+    /// Posts the key bound to that role (protocol v6); the default key when the role has none.
+    public static func post(_ key: Key, bindings: GhostKeyBindings = .defaults) {
         guard let source = CGEventSource(stateID: .hidSystemState) else { return }
         source.userData = bobSyntheticEventMarker
-        let code: CGKeyCode = key == .escape ? CGKeyCode(KeyDecision.escapeKeyCode) : CGKeyCode(KeyDecision.tabKeyCode)
+        let binding = bindings.binding(for: key)
+        let code = CGKeyCode(binding.keyCode)
         for keyDown in [true, false] {
             guard let ev = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: keyDown) else { continue }
-            ev.flags = key == .shiftTab ? .maskShift : []
+            ev.flags = binding.cgFlags
             ev.setIntegerValueField(.eventSourceUserData, value: bobSyntheticEventMarker)
             ev.post(tap: .cghidEventTap)
         }

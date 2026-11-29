@@ -22,7 +22,8 @@ const muted = { color: "var(--text-muted)" } as const;
 const field = { background: "var(--surface-raised)", border: "1px solid var(--border)" } as const;
 
 function presetFor(h: DictationSettings["hotkey"]) {
-  const key = (x: DictationSettings["hotkey"]) => `${x.key_code}:${[...x.modifiers].sort().join("+")}`;
+  if (!h) return undefined;
+  const key = (x: NonNullable<DictationSettings["hotkey"]>) => `${x.key_code}:${[...x.modifiers].sort().join("+")}`;
   return DICTATION_HOTKEYS.find((p) => key(p.hotkey) === key(h));
 }
 

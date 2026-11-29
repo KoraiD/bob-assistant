@@ -29,6 +29,7 @@ mod quit_key;
 pub mod router;
 pub mod selection;
 pub mod shell;
+pub mod shortcuts;
 #[cfg(test)]
 mod sim;
 pub mod supervisor;
@@ -212,6 +213,7 @@ fn start_native_bridge(
             if to.configure_helper {
                 commands::push_context_mode(&cmd_bridge, &context, &ghost);
                 let _ = cmd_bridge.send(&selection.hotkey_command());
+                let _ = cmd_bridge.send(&ghost.keys_command());
                 let _ = cmd_bridge.send(&selection.action_hotkeys_command());
                 let _ = cmd_bridge.send(&dictation.command());
             }
@@ -516,6 +518,9 @@ pub fn run() {
             commands::selection_set_settings,
             commands::dictation_get,
             commands::dictation_set_settings,
+            commands::shortcuts_get,
+            commands::shortcuts_set,
+            commands::shortcuts_reset,
             commands::dictation_last,
             commands::dictation_paste_last,
             commands::usage_get,

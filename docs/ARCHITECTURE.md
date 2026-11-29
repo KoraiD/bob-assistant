@@ -40,6 +40,7 @@ flowchart LR
 | App metadata IPC | `src-tauri/src/app_info.rs` | done, unit + property tests |
 | Haunted UI shell | `src/` | done (tokens, ghost mark, capability cards) |
 | Wire protocol (Rust) | `src-tauri/src/protocol.rs` | done: tagged JSON lines, chunk-safe decoder, version check; unit + property tests |
+| Shortcuts: one list, validation and change for every BOB shortcut | `src-tauri/src/shortcuts.rs`, `shortcuts_get/set/reset` in `commands.rs` | done: unit + property tests (FEAT-002) |
 | Socket bridge | `src-tauri/src/native_ipc.rs` | done: 0700 dir / 0600 socket, handshake, status, send; tests over socket pairs |
 | Event router: which engines get each helper event, and the pause rule for hotkeys | `src-tauri/src/router.rs` | done; unit tests; the dictation simulator uses it |
 | Helper supervisor | `src-tauri/src/supervisor.rs` | done: spawn, exponential backoff restart, stop on exit |
@@ -191,7 +192,8 @@ so `$TMPDIR` in the table above means the system's per-user temporary folder; `b
 Version 2. Newline-delimited JSON over `native.sock` in the runtime folder (File locations). Helper to core: `hello`, `permissions`, `focus`,
 `text_state`, `error`, `key`, `edit` (while a chip is shown: what a key that went to the app did, `type` with its text, `backspace` or `other`), `quit_requested` (the Quit Apple Event reached the helper, which shares BOB's bundle id), `insert_refused` (with `reason`: `secure_input`, `secure_field` or `unreadable`). Core to helper: `hello_ack`, `reject`, `show_chip`, `hide_chip`, `insert_text`, `post_key` (give a swallowed key back), `capture_keys`,
 `request_permissions`, `quit`. Unknown `type` values are
-ignored on both sides. Shared fixtures: `native/bob-native/Tests/Fixtures/*.jsonl` (decoded and re-encoded by both test suites).
+ignored on both sides.
+**Protocol 6 (configurable shortcuts).** `set_hotkey` takes an optional hotkey (`null` turns the Selection shortcut off: nothing is registered). New `set_ghost_keys { accept_word, accept_all, dismiss }` (each a hotkey or `null`) remaps the Ghost keys. The wire key names `tab`, `shift_tab`, `escape` in `key`, `post_key` and `capture_keys` stay and now mean the roles accept word, accept all and dismiss. The helper swallows a Ghost key only while a chip is shown and only on an exact match of key code and the four modifiers (Caps Lock ignored, Fn only on function keys), never for BOB's own events; the menu keys keep precedence while the menu is open. A role that is off is never swallowed. `post_key` re-posts the key bound to that role. The core sends `set_ghost_keys` with `set_hotkey` after every helper (re)start. `shortcuts.rs` lists all shortcuts (Ghost keys in `ghost-settings.json`, Selection and custom actions in `selection.json`, dictation in `dictation.json`), refuses reserved macOS combinations and duplicates with a plain message, and applies to new input only: saved values still load. Ghost keys must be Tab, Esc or F1 to F20 (with or without Shift), or any key with Cmd, Control or Option. Selection menu navigation (Up, Down, Return, Esc) and Cmd+Q are shown read-only. Shared fixtures: `native/bob-native/Tests/Fixtures/*.jsonl` (decoded and re-encoded by both test suites).
 Typed text travels only in `text_state.before_caret` (at most 2000 characters, starting at a multiple of 256 so the start stays put while typing) and in `edit` while a chip is shown, and is never logged.
 
 ## Testing and coverage

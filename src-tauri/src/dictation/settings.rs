@@ -56,7 +56,8 @@ pub struct DictationSettings {
     /// whisper language code ("en", "hu", ...); empty means detect.
     pub language: String,
     /// Hold-to-talk hotkey. Default Option+Space (spec VD-1); `kVK_Space` is 49.
-    pub hotkey: HotkeySetting,
+    /// A missing field means the default; an explicit `null` means no shortcut.
+    pub hotkey: Option<HotkeySetting>,
     pub cleanup: Cleanup,
     /// A quick tap starts recording and a second tap stops it (hold still works as push-to-talk).
     pub tap_to_toggle: bool,
@@ -140,10 +141,10 @@ impl Default for DictationSettings {
             enabled: true,
             model: DEFAULT_MODEL.into(),
             language: String::new(),
-            hotkey: HotkeySetting {
+            hotkey: Some(HotkeySetting {
                 key_code: 49,
                 modifiers: vec!["option".into()],
-            },
+            }),
             cleanup: Cleanup::None,
             tap_to_toggle: true,
             vocabulary: vec![],
@@ -230,8 +231,13 @@ mod tests {
     fn defaults_follow_the_spec_and_measurements() {
         let d = DictationSettings::default();
         assert!(d.enabled);
-        assert_eq!(d.hotkey.key_code, 49);
-        assert_eq!(d.hotkey.modifiers, vec!["option"]);
+        let h = d.hotkey.clone().unwrap();
+        assert_eq!(h.key_code, 49);
+        assert_eq!(h.modifiers, vec!["option"]);
+        let off: DictationSettings = serde_json::from_str(r#"{"hotkey":null}"#).unwrap();
+        assert_eq!(off.hotkey, None);
+        let old: DictationSettings = serde_json::from_str(r#"{"enabled":true}"#).unwrap();
+        assert_eq!(old.hotkey, d.hotkey);
         assert_eq!(d.cleanup, Cleanup::None);
         assert!(crate::brain::models::find_speech(&d.model).is_some());
     }

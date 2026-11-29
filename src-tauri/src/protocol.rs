@@ -21,7 +21,10 @@ use std::fmt;
 /// `start_recording`, `stop_recording`, `orb`).
 /// v4: typo fixes (`typo`, `replace_before_caret`), clipboard context, preview, dictation sounds.
 /// v5: shortcuts for custom actions (`set_action_hotkeys`, `selection.action`) and `woke` after sleep.
-pub const PROTOCOL_VERSION: u32 = 5;
+/// v6: configurable shortcuts. `set_hotkey` takes an optional hotkey (null = off) and `set_ghost_keys` remaps
+/// the three Ghost Text keys. The `Key` names `tab`, `shift_tab` and `escape` are ROLES (accept word, accept
+/// all, dismiss), not physical keys.
+pub const PROTOCOL_VERSION: u32 = 6;
 
 /// Longest accepted line in bytes. Longer lines are dropped, not buffered without bound.
 pub const MAX_LINE_BYTES: usize = 1 << 20;
@@ -45,6 +48,8 @@ pub enum MicStatus {
 }
 
 /// Keys the helper captures, and only while the core has asked it to (`CaptureKeys { active: true }`).
+/// These are roles: `Tab` accepts a word, `ShiftTab` accepts all, `Escape` dismisses. The physical keys
+/// default to Tab, Shift+Tab and Esc and can be remapped with `SetGhostKeys` (protocol v6).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Key {
@@ -325,8 +330,16 @@ pub enum CoreCommand {
         text: String,
     },
     /// Register the Selection Actions hotkey (replaces the previous one).
+    /// `None` turns the shortcut off (protocol v6).
     SetHotkey {
-        hotkey: Hotkey,
+        hotkey: Option<Hotkey>,
+    },
+    /// Remap the Ghost Text keys (protocol v6). `None` disables that role: its key is never swallowed.
+    /// `accept_word` is the role `Key::Tab`, `accept_all` is `Key::ShiftTab`, `dismiss` is `Key::Escape`.
+    SetGhostKeys {
+        accept_word: Option<Hotkey>,
+        accept_all: Option<Hotkey>,
+        dismiss: Option<Hotkey>,
     },
     /// Register the custom actions' own shortcuts (replaces all previous ones; empty clears them).
     SetActionHotkeys {
@@ -446,6 +459,16 @@ impl fmt::Debug for CoreCommand {
                 .field("text", &chars(text))
                 .finish(),
             C::SetHotkey { hotkey } => f.debug_struct("SetHotkey").field("hotkey", hotkey).finish(),
+            C::SetGhostKeys {
+                accept_word,
+                accept_all,
+                dismiss,
+            } => f
+                .debug_struct("SetGhostKeys")
+                .field("accept_word", &accept_word.is_some())
+                .field("accept_all", &accept_all.is_some())
+                .field("dismiss", &dismiss.is_some())
+                .finish(),
             C::SetActionHotkeys { hotkeys } => f
                 .debug_struct("SetActionHotkeys")
                 .field("count", &hotkeys.len())
@@ -1111,13 +1134,29 @@ mod tests {
         #[test]
         fn unknown_types_decode_to_unknown(t in "[a-z_]{1,20}") {
             let known = ["hello","permissions","focus","text_state","error","key",
-                         "hello_ack","reject","show_chip","hide_chip","insert_text","capture_keys","request_permissions","quit"];
+                         "hello_ack","reject","show_chip","hide_chip","insert_text","capture_keys","request_permissions","quit",
+                         "set_hotkey","set_ghost_keys"];
             prop_assume!(!known.contains(&t.as_str()));
             let line = format!(r#"{{"type":"{t}","payload":[1,2,3]}}"#);
             prop_assert_eq!(parse_event(&line).unwrap(), NativeEvent::Unknown);
             prop_assert_eq!(parse_command(&line).unwrap(), CoreCommand::Unknown);
         }
 
+        /// Protocol v6: the shortcut commands survive a round trip for any optional hotkeys.
+        #[test]
+        fn shortcut_commands_round_trip(
+            a in proptest::option::of((0u32..128, proptest::collection::vec("[a-z]{3,7}", 0..4))),
+            b in proptest::option::of((0u32..128, proptest::collection::vec("[a-z]{3,7}", 0..4))),
+            c in proptest::option::of((0u32..128, proptest::collection::vec("[a-z]{3,7}", 0..4))),
+        ) {
+            let hk = |o: Option<(u32, Vec<String>)>| o.map(|(key_code, modifiers)| Hotkey { key_code, modifiers });
+            for cmd in [
+                CoreCommand::SetHotkey { hotkey: hk(a.clone()) },
+                CoreCommand::SetGhostKeys { accept_word: hk(a.clone()), accept_all: hk(b.clone()), dismiss: hk(c.clone()) },
+            ] {
+                prop_assert_eq!(parse_command(encode_line(&cmd).trim_end()).unwrap(), cmd);
+            }
+        }
         /// NB-2 / P3: only the exact current version passes the handshake.
         #[test]
         fn only_current_version_is_accepted(v in any::<u32>()) {

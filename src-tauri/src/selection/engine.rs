@@ -90,12 +90,11 @@ impl SelectionHandle {
     }
 
     pub fn hotkey_command(&self) -> CoreCommand {
-        let h = self.settings().hotkey;
         CoreCommand::SetHotkey {
-            hotkey: Hotkey {
+            hotkey: self.settings().hotkey.map(|h| Hotkey {
                 key_code: h.key_code,
                 modifiers: h.modifiers,
-            },
+            }),
         }
     }
 
