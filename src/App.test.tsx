@@ -284,8 +284,8 @@ describe("formatBuild", () => {
     );
   });
   it("marks a pre-release as beta and a release as plain", () => {
-    expect(formatBuild({ name: "BOB", version: "0.5.0-beta.1", platform: "macos", arch: "aarch64" })).toBe(
-      "BOB 0.5.0-beta.1 · macos aarch64 · beta",
+    expect(formatBuild({ name: "BOB", version: "0.5.0-beta.2", platform: "macos", arch: "aarch64" })).toBe(
+      "BOB 0.5.0-beta.2 · macos aarch64 · beta",
     );
     expect(formatBuild({ name: "BOB", version: "0.5.0", platform: "macos", arch: "aarch64" })).toBe(
       "BOB 0.5.0 · macos aarch64",

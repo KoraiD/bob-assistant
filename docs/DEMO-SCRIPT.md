@@ -3,7 +3,7 @@ Voice-over text, what is on screen, and what to do, scene by scene. About 330 sp
 calm pace. Read it aloud once with a timer and trim sentences, not scenes, if you run over. Judges are not required
 to watch past 3:00, so the strongest material comes first.
 ## Setup (do this before pressing record)
-- Install **BOB 0.5.0-beta.1 from the DMG** and run it from Applications. Do not show a development build.
+- Install **BOB 0.5.0-beta.2 from the DMG** and run it from Applications. Do not show a development build.
 - Focus mode on, notifications off, desktop icons hidden, Dock hidden or small. Quit Kiro, Slack, browsers and
   anything with personal content.
 - Use only Apple apps on screen (TextEdit or Notes, Mail with no real account). No third-party logos or brand names
