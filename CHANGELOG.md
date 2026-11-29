@@ -4,6 +4,8 @@ All notable changes to BOB. The format follows [Keep a Changelog](https://keepac
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+## [0.5.0-beta.3] - 2026-11-29
+A beta build with a dictation fix.
 ### Fixed
 - Voice Dictation with "After speaking" set to Clean up (or another preset) sometimes typed something from the
   screen or an earlier session instead of what you said. The small model sometimes followed that background
