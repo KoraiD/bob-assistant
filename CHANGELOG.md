@@ -4,6 +4,11 @@ All notable changes to BOB. The format follows [Keep a Changelog](https://keepac
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Fixed
+- Voice Dictation with "After speaking" set to Clean up (or another preset) sometimes typed something from the
+  screen or an earlier session instead of what you said. The small model sometimes followed that background
+  instead of your words. Cleanup now gets only the transcript (plus your tone and spelling settings), and an
+  answer that keeps almost none of the words you said is not typed; the raw transcript is typed instead.
 ## [0.5.0-beta.2] - 2026-11-29
 A beta build with two fixes.
 ### Fixed

@@ -705,12 +705,15 @@ async fn run_cleanup(
                 .into(),
         );
     }
-    let system = context.chat_system_opts(task, brain.config.shares_context(), !sets_language);
+    // No personal context (profile, window, screen text, copied text): a cleanup only needs the transcript, and
+    // the small default model answered with that background instead of what was said, so a dictation came out
+    // as something from the screen or an earlier session. Tone, spelling and quote style still apply.
+    let system = context.chat_system_opts(task, false, !sets_language);
     crate::audit::sent(
         "dictation_cleanup",
         &brain.config,
         text.chars().count(),
-        brain.config.shares_context(),
+        false,
     );
     let mut stream = brain
         .chat_stream(&ChatRequest {
@@ -765,6 +768,13 @@ fn plausible_cleanup(
     let (said, got) = (transcript.chars().count(), answer.chars().count());
     if preset == super::settings::Cleanup::Clean && said >= 40 && got * 2 < said {
         return Err("the cleanup dropped too much of the dictation".into());
+    }
+    // An answer about something else (text from the screen, an earlier dictation) keeps none of the words that
+    // were said. Translation changes every word, so only the other presets are checked.
+    if preset != super::settings::Cleanup::TranslateEnglish
+        && !crate::selection::actions::keeps_the_text(transcript, answer)
+    {
+        return Err("the cleanup changed what was said".into());
     }
     Ok(())
 }
@@ -1089,6 +1099,38 @@ mod tests {
             panic!()
         };
         assert!(hotkey.is_none(), "disabled dictation registers no hotkey");
+    }
+    /// Code review VD-03 follow-up: an answer about something else than what was said is never typed.
+    #[test]
+    fn a_cleanup_about_something_else_is_not_typed() {
+        use super::super::settings::Cleanup;
+        let said = "um please move our meeting to thursday afternoon";
+        // What the screen or an earlier session might have suggested to the model.
+        assert!(plausible_cleanup(
+            Cleanup::Clean,
+            said,
+            "Quarterly budget report attached for review by Friday."
+        )
+        .is_err());
+        assert!(plausible_cleanup(
+            Cleanup::Clean,
+            said,
+            "Please move our meeting to Thursday afternoon."
+        )
+        .is_ok());
+        assert!(plausible_cleanup(
+            Cleanup::MeetingNotes,
+            said,
+            "- Move the meeting to Thursday afternoon"
+        )
+        .is_ok());
+        // A translation shares no words with the transcript.
+        assert!(plausible_cleanup(
+            Cleanup::TranslateEnglish,
+            "kérlek told el a találkozót csütörtökre",
+            "Please move the meeting to Thursday."
+        )
+        .is_ok());
     }
     /// Code review VD-03: a reply or a cleanup that lost much of the dictation is never typed.
     #[test]
