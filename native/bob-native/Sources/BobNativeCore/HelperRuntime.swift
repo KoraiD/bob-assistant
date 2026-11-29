@@ -470,11 +470,14 @@ public final class HelperRuntime: @unchecked Sendable {
         }
         observer.start()
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [observer] in
-            let summary: [String: Any] = [
+            var summary: [String: Any] = [
                 "probe": "summary", "samples": samples, "samples_with_caret": withCaret,
                 "secure_fields_seen": secureSeen, "apps": apps.sorted(), "caret_sources": sources,
                 "ax_notifications": observer.notificationCounts,
             ]
+            // What one read of the focused field costs (code review P-02): the whole snapshot and its
+            // window-title part, in milliseconds. Metadata only.
+            if let timing = AXReader.timeSnapshots(count: 100) { summary["snapshot_ms"] = timing }
             if let data = try? JSONSerialization.data(withJSONObject: summary, options: [.sortedKeys]),
                let s = String(data: data, encoding: .utf8) { print(s) }
             exit(0)

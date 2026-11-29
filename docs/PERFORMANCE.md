@@ -422,3 +422,22 @@ although "me" is a whole word), and compared straight with curly quotes. Both fi
 | Chrome | 8.8 | 2.5 |
 What is left is mostly Electron: GluedWord 3.9 and DoubleSpace 2.4 per 1000 keys (the text after the caret that
 decides a gap chip's space is read late), and WrongInsert 0.5.
+
+## Two suspected helper costs, measured and left as they are (code review P-02, P-03, 2026-11-29)
+**P-02, window title in every snapshot.** Each read of the focused field also reads the focused window's title
+(two more Accessibility calls). `bob-native --probe` now ends with `snapshot_ms`: the median and slowest of 100
+reads of the focused field, and of the title read alone (Apple M4 Max, helper dev build):
+| App | Whole snapshot, p50 / max | Title read, p50 / max |
+|---|---|---|
+| TextEdit (3 runs) | 0.35 to 0.37 / 1.2 to 2.1 ms | 0.03 / 0.03 to 0.07 ms |
+| Kiro (Electron, read-only web area, not editable) | 0.11 / 0.27 ms | 0.03 / 0.08 ms |
+The title is 8% of a 0.35 ms read, far below the 30 ms at which the helper reports a slow read. Not changed.
+**P-03, copying the clipboard before a copy or paste fallback.** `ClipboardCostTests` times
+`PasteboardSnapshot.capture` and `restore` with a TIFF item of growing size on a private pasteboard (never the
+user's), mean of 5:
+| Item on the clipboard | Capture | Restore |
+|---|---|---|
+| none or 1 MB | 0 ms | 0 ms |
+| 20 MB | 0 ms | 1 ms |
+| 100 MB | 0 ms | 9 ms |
+Not changed. The hotkey path is dominated by the brain, not the clipboard.

@@ -227,6 +227,24 @@ public enum AXReader {
         return snap
     }
 
+    /// Median and slowest of `count` reads of the focused field, in ms: the whole snapshot, and the window-title
+    /// read alone (probe and benchmarks, code review P-02). `nil` without a focused field.
+    public static func timeSnapshots(count: Int) -> [String: Double]? {
+        guard let element = focusedElement(), let pid = pid(of: element) else { return nil }
+        func time(_ body: () -> Void) -> [Double] {
+            (0..<count).map { _ in
+                let t = DispatchTime.now()
+                body()
+                return Double(DispatchTime.now().uptimeNanoseconds - t.uptimeNanoseconds) / 1e6
+            }.sorted()
+        }
+        let whole = time { _ = snapshot(of: element) }
+        let title = time { _ = focusedWindowTitle(pid: pid) }
+        func round(_ v: Double) -> Double { (v * 1000).rounded() / 1000 }
+        return ["snapshot_p50": round(whole[count / 2]), "snapshot_max": round(whole[count - 1]),
+                "window_title_p50": round(title[count / 2]), "window_title_max": round(title[count - 1])]
+    }
+
     /// Title of the app's focused window (empty titles count as none).
     static func focusedWindowTitle(pid: pid_t) -> String? {
         guard pid != 0 else { return nil }

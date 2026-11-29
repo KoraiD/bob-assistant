@@ -150,3 +150,35 @@ struct PasteRestoreTests {
         #expect(!plain.isConcealed)
     }
 }
+
+/// Code review P-03: what borrowing the clipboard costs with a large item on it. Uses a private pasteboard,
+/// never the user's. Prints the times (`swift test --filter ClipboardCost`).
+@Suite("ClipboardCost")
+struct ClipboardCostTests {
+    @Test func timesCaptureAndRestoreOfALargeItem() {
+        let pb = NSPasteboard(name: NSPasteboard.Name("dev.bob.test.\(UUID().uuidString)"))
+        defer { pb.releaseGlobally() }
+        for megabytes in [0, 1, 20, 100] {
+            pb.clearContents()
+            let item = NSPasteboardItem()
+            item.setString("hello", forType: .string)
+            if megabytes > 0 {
+                item.setData(Data(repeating: 7, count: megabytes << 20), forType: .tiff)
+            }
+            pb.writeObjects([item])
+            var captureMs = 0.0, restoreMs = 0.0
+            let runs = 5
+            for _ in 0..<runs {
+                let t0 = DispatchTime.now()
+                let snap = PasteboardSnapshot.capture(pb)
+                let t1 = DispatchTime.now()
+                snap.restore(to: pb)
+                let t2 = DispatchTime.now()
+                captureMs += Double(t1.uptimeNanoseconds - t0.uptimeNanoseconds) / 1e6 / Double(runs)
+                restoreMs += Double(t2.uptimeNanoseconds - t1.uptimeNanoseconds) / 1e6 / Double(runs)
+            }
+            print("clipboard \(megabytes) MB item: capture \(Int(captureMs)) ms, restore \(Int(restoreMs)) ms (mean of \(runs))")
+            #expect(pb.string(forType: .string) == "hello")
+        }
+    }
+}
