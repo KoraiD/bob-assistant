@@ -199,4 +199,50 @@ mod tests {
         assert_eq!(mode & 0o777, 0o600);
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    /// Code review TEST-02: a settings change shows what changed, never free text or lists.
+    #[test]
+    fn a_settings_diff_shows_small_values_and_hides_free_text() {
+        let old = serde_json::json!({
+            "enabled": true, "count": 3, "tone": "formal", "notes": "old", "layers": {"a": true, "b": false},
+            "vocabulary": ["x"], "profile": {"name": "Renée"}, "same": 1
+        });
+        let new = serde_json::json!({
+            "enabled": false, "count": 4, "tone": "casual",
+            "notes": "a long personal note that must not reach the trail",
+            "layers": {"a": true, "b": true}, "vocabulary": ["x", "Qz8pw1"], "profile": {"name": "Anna"},
+            "same": 1, "added": null
+        });
+        let d = diff(&old, &new);
+        assert_eq!(d["enabled"], false);
+        assert_eq!(d["count"], 4);
+        assert_eq!(d["tone"], "casual");
+        assert_eq!(d["layers"], serde_json::json!({"a": true, "b": true}));
+        assert_eq!(d["notes"], "(changed)");
+        assert_eq!(d["vocabulary"], "(changed)");
+        assert_eq!(
+            d["profile"], "(changed)",
+            "an object that is not only booleans is hidden"
+        );
+        assert_eq!(d["added"], Value::Null);
+        assert!(d.get("same").is_none());
+        let text = d.to_string();
+        assert!(
+            !text.contains("personal note") && !text.contains("Qz8pw1") && !text.contains("Anna")
+        );
+        // Not settings objects: nothing to compare.
+        assert_eq!(diff(&1, &2), Value::Null);
+    }
+
+    #[test]
+    fn only_a_real_change_is_recorded() {
+        let kind = format!("settings.test-{}", rand::random::<u32>());
+        let a = serde_json::json!({"on": true});
+        settings(&kind, &a, &a);
+        assert!(recent(Some(&kind), 5).is_empty(), "no change, no entry");
+        settings(&kind, &a, &serde_json::json!({"on": false}));
+        let entries = recent(Some(&kind), 5);
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].detail["changed"]["on"], false);
+    }
 }

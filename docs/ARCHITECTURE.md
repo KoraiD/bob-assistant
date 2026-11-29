@@ -193,6 +193,21 @@ Version 2. Newline-delimited JSON over `native.sock` in the runtime folder (File
 ignored on both sides. Shared fixtures: `native/bob-native/Tests/Fixtures/*.jsonl` (decoded and re-encoded by both test suites).
 Typed text travels only in `text_state.before_caret` (at most 2000 characters, starting at a multiple of 256 so the start stays put while typing) and in `edit` while a chip is shown, and is never logged.
 
+## Testing and coverage
+Three suites run in CI (`make test`): Rust (unit, property and simulator tests, 357), Swift (the helper, 124) and
+Vitest (the UI, 130). Measured on 2026-11-29 (`cargo llvm-cov --lib`, `swift test --enable-code-coverage`):
+Rust 83.3% of lines (79.8% on 2026-11-26), Swift sources 40.1% (39.4%).
+- **What is covered on purpose:** decisions. Anything that decides what BOB reads, sends, types or deletes is a
+  pure function with tests: `InsertGuard`, `SnapshotPlan`, `TypoFix`, `VoiceEdit`, `PasteRestore`,
+  `AttachRetry`, `EditDecision` (helper), and `router::route`, `pause::tick`, `redact`, `chip` (core). The
+  simulators (`src/sim`) drive the whole Ghost, Selection and Dictation engines with random sessions.
+- **What is not, and why:** the Swift panels (chip, menu, orb), the Accessibility and event-tap code and the
+  runtime class that wires them need a real macOS session; the Test Bench (`make test-bench`) types into its own
+  window and checks them end to end. In Rust, `commands.rs`, `shell.rs` and `lib.rs` are thin wrappers over
+  services that take Tauri's concrete `AppHandle`, so the tests cover the services behind them; so do the
+  login item and key monitor, which need the system (`BOB_SYSTEM_TESTS=1` runs the ones that change system state).
+- Tests that change real system state or need a model or server are `#[ignore]`d or skip with a message.
+
 ## Dependencies
 Rust: tauri 2, serde, serde_json (float_roundtrip), log, env_logger, tokio, reqwest 0.13 (rustls), futures-util, bytes,
 thiserror, sha2 0.11 (optimized in debug builds too), hex, rand, url, keyring (apple-native), libc (system home and temp folders; it was already in the

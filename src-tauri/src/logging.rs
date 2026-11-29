@@ -142,14 +142,7 @@ impl log::Log for Logger {
             .sink
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let Some(f) = s.file.as_mut() {
-            if f.write_all(text.as_bytes()).is_ok() {
-                s.written += text.len() as u64;
-            }
-        }
-        if s.written > MAX_BYTES {
-            rotate(&mut s);
-        }
+        s.write_text(&text, MAX_BYTES);
         s.tail.push_back(line);
         while s.tail.len() > TAIL {
             s.tail.pop_front();
@@ -166,6 +159,35 @@ impl log::Log for Logger {
         {
             let _ = f.flush();
         }
+    }
+}
+
+impl Sink {
+    /// Append `text` to the log file and rotate once more than `max_bytes` were written.
+    fn write_text(&mut self, text: &str, max_bytes: u64) {
+        if let Some(f) = self.file.as_mut() {
+            if f.write_all(text.as_bytes()).is_ok() {
+                self.written += text.len() as u64;
+            }
+        }
+        if self.written > max_bytes {
+            rotate(self);
+        }
+    }
+
+    /// Log to `dir/bob.log` from now on: the folder is 0700, the file 0600, and what it holds already counts
+    /// towards the rotation size.
+    fn attach(&mut self, dir: &Path) -> bool {
+        use std::os::unix::fs::PermissionsExt;
+        if std::fs::create_dir_all(dir).is_err() {
+            return false;
+        }
+        let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
+        let path = dir.join(FILE);
+        self.written = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+        self.file = open(&path);
+        self.path = Some(path);
+        true
     }
 }
 
@@ -211,18 +233,10 @@ pub fn init(dir: Option<&Path>, level: Level) {
     let own = env_override().unwrap_or(level.filter());
     l.level.store(own as usize, Ordering::Relaxed);
     if let Some(dir) = dir {
-        use std::os::unix::fs::PermissionsExt;
-        if std::fs::create_dir_all(dir).is_ok() {
-            let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
-            let path = dir.join(FILE);
-            let mut s = l
-                .sink
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            s.written = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
-            s.file = open(&path);
-            s.path = Some(path);
-        }
+        l.sink
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .attach(dir);
     }
     if log::set_logger(l).is_ok() {
         log::set_max_level(log::LevelFilter::Trace);
@@ -230,7 +244,12 @@ pub fn init(dir: Option<&Path>, level: Level) {
 }
 
 fn env_override() -> Option<log::LevelFilter> {
-    let v = std::env::var("RUST_LOG").ok()?;
+    parse_rust_log(&std::env::var("RUST_LOG").ok()?)
+}
+
+/// BOB's level from a `RUST_LOG` value: `debug`, or `bob_lib=trace,other=warn` (the first level that names
+/// BOB or has no target).
+fn parse_rust_log(v: &str) -> Option<log::LevelFilter> {
     let pick = v
         .split(',')
         .find_map(|p| {
@@ -376,5 +395,82 @@ mod tests {
             "gen 4"
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn sink() -> Sink {
+        Sink {
+            path: None,
+            file: None,
+            written: 0,
+            tail: Default::default(),
+        }
+    }
+
+    /// Code review TEST-02: the log file is private, grows, and rotates without losing what came before.
+    #[test]
+    fn the_log_file_is_private_and_rotates() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("bob-log-{}", rand::random::<u32>()));
+        let mut s = sink();
+        assert!(s.attach(&dir));
+        let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&dir), 0o700);
+        assert_eq!(mode(&dir.join(FILE)), 0o600);
+        s.write_text("first line\n", 30);
+        s.write_text("second line\n", 30);
+        assert_eq!(s.written, 23);
+        assert_eq!(
+            std::fs::read_to_string(dir.join(FILE)).unwrap(),
+            "first line\nsecond line\n"
+        );
+        // Past the limit: the file moves to bob.log.1 and a new, empty, private one starts.
+        s.write_text("third line, past the limit\n", 30);
+        assert_eq!(s.written, 0);
+        assert!(std::fs::read_to_string(dir.join("bob.log.1"))
+            .unwrap()
+            .ends_with("third line, past the limit\n"));
+        assert_eq!(std::fs::read_to_string(dir.join(FILE)).unwrap(), "");
+        assert_eq!(mode(&dir.join(FILE)), 0o600);
+        s.write_text("after rotation\n", 1000);
+        assert_eq!(
+            std::fs::read_to_string(dir.join(FILE)).unwrap(),
+            "after rotation\n"
+        );
+        // A new process counts what is already in the file towards the size.
+        let mut again = sink();
+        again.attach(&dir);
+        assert_eq!(again.written, 15);
+        // Old files are dropped after KEEP rotations.
+        for _ in 0..KEEP + 2 {
+            again.write_text("x", 0);
+        }
+        assert!(!dir.join(format!("bob.log.{}", KEEP + 1)).exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rust_log_names_bobs_level() {
+        use log::LevelFilter::*;
+        assert_eq!(parse_rust_log("debug"), Some(Debug));
+        assert_eq!(parse_rust_log(" trace "), Some(Trace));
+        assert_eq!(parse_rust_log("bob_lib=trace,reqwest=warn"), Some(Trace));
+        assert_eq!(parse_rust_log("hyper=warn,bob=error"), Some(Error));
+        assert_eq!(parse_rust_log("hyper=warn"), None);
+        assert_eq!(parse_rust_log("nonsense"), None);
+        assert_eq!(parse_rust_log(""), None);
+    }
+
+    #[test]
+    fn levels_map_to_filters() {
+        for (l, f) in [
+            (Level::Error, log::LevelFilter::Error),
+            (Level::Warn, log::LevelFilter::Warn),
+            (Level::Info, log::LevelFilter::Info),
+            (Level::Debug, log::LevelFilter::Debug),
+            (Level::Trace, log::LevelFilter::Trace),
+        ] {
+            assert_eq!(l.filter(), f);
+            assert_eq!(Level::from_usize(f as usize), f);
+        }
     }
 }
