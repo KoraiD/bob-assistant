@@ -1,0 +1,5 @@
+# Tests may force-unwrap fixtures and use long literals; the rules for shipped code stay in the root config.
+disabled_rules:
+  - force_unwrapping
+  - optional_data_string_conversion
+  - line_length

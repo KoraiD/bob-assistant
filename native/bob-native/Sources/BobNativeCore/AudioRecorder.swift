@@ -4,7 +4,7 @@ import Foundation
 /// 16 kHz mono Float32, the format whisper expects.
 public enum DictationAudio {
     public static let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1,
-                                             interleaved: false)!
+                                             interleaved: false)! // swiftlint:disable:this force_unwrapping
     /// VD-11: one recording is at most 5 minutes.
     public static let maxSeconds = 300
 

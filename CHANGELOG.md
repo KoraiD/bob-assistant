@@ -4,6 +4,10 @@ All notable changes to BOB. The format follows [Keep a Changelog](https://keepac
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Changed
+- Language model downloads are pinned to a fixed revision, so a changed upstream file cannot be swapped in.
+- A settings file that cannot be read is kept aside as a `.corrupt` copy instead of being overwritten.
+- Swift code is checked by SwiftLint in strict mode.
 ### Security
 - Text you did not write (a web page's title, text on screen, copied text) can no longer make Selection
   Actions replace your selection with something else: a rewrite that keeps too little of your text is not used.

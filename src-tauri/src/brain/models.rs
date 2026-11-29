@@ -28,7 +28,9 @@ pub struct ModelEntry {
     pub min_ram_gb: u32,
 }
 
-/// Curated catalog. Sizes and hashes come from the Hugging Face API (`/api/models/<repo>/tree/main`,
+/// Curated catalog. Every URL names a commit of its repository (not `main`), so an upstream change cannot break
+/// the download; each was checked on 2026-11-29 to hold the pinned hash and size (code review SUP-01). Sizes and
+/// hashes come from the Hugging Face API (`/api/models/<repo>/tree/main`,
 /// LFS oid = SHA-256), read 2026-11-22.
 pub const CATALOG: &[ModelEntry] = &[
     ModelEntry {
@@ -36,7 +38,7 @@ pub const CATALOG: &[ModelEntry] = &[
         name: "Qwen2.5 1.5B Instruct (Q4_K_M)",
         role: "Default: best Ghost Text in our benchmark, about 1.4 GB of memory",
         file: "qwen2.5-1.5b-instruct-q4_k_m.gguf",
-        url: "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf",
+        url: "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/91cad51170dc346986eccefdc2dd33a9da36ead9/qwen2.5-1.5b-instruct-q4_k_m.gguf",
         size: 1_117_320_736,
         sha256: "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
         license: "Apache-2.0",
@@ -47,7 +49,7 @@ pub const CATALOG: &[ModelEntry] = &[
         name: "Qwen3 4B Instruct 2507 (Q4_K_M)",
         role: "Larger model for Selection Actions; no Ghost Text gain, about 3.1 GB of memory",
         file: "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
-        url: "https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+        url: "https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/a06e946bb6b655725eafa393f4a9745d460374c9/Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
         size: 2_497_281_120,
         sha256: "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597",
         license: "Apache-2.0",
@@ -58,7 +60,7 @@ pub const CATALOG: &[ModelEntry] = &[
         name: "Qwen3 1.7B Base (Q4_K_M, experimental)",
         role: "Experimental base model; slightly below the default in our benchmark",
         file: "Qwen3-1.7B-Base.Q4_K_M.gguf",
-        url: "https://huggingface.co/mradermacher/Qwen3-1.7B-Base-GGUF/resolve/main/Qwen3-1.7B-Base.Q4_K_M.gguf",
+        url: "https://huggingface.co/mradermacher/Qwen3-1.7B-Base-GGUF/resolve/7b0494b4ddf6e7aa1ca2da0b2f398be382dd0ea8/Qwen3-1.7B-Base.Q4_K_M.gguf",
         size: 1_107_409_024,
         sha256: "8b5d946a169e62dd49444be8858c8a7f06067573de990b2bc19380d3a260b5fa",
         license: "Apache-2.0",
@@ -792,6 +794,26 @@ mod tests {
         // The partial file stays for a later resume.
         assert!(dir.join("m.gguf.part").exists());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Code review SUP-01: every catalog download names a 40-hex revision, never `main`.
+    #[test]
+    fn every_catalog_url_is_pinned_to_a_revision() {
+        for m in CATALOG.iter().chain(SPEECH_CATALOG) {
+            let url = url::Url::parse(m.url).unwrap();
+            assert_eq!(url.host_str(), Some("huggingface.co"), "{}", m.id);
+            let parts: Vec<&str> = url.path_segments().unwrap().collect();
+            // owner / repo / resolve / <revision> / file
+            assert_eq!(parts.len(), 5, "{}: {}", m.id, m.url);
+            assert_eq!(parts[2], "resolve", "{}", m.id);
+            assert!(
+                parts[3].len() == 40 && parts[3].chars().all(|c| c.is_ascii_hexdigit()),
+                "{} is not pinned to a commit: {}",
+                m.id,
+                parts[3]
+            );
+            assert_eq!(parts[4], m.file, "{}", m.id);
+        }
     }
 
     /// Code review SEC-13: verified once, trusted while unchanged, checked again after any write.

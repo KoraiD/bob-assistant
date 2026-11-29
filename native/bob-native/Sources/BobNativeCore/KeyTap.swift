@@ -36,7 +36,7 @@ public enum KeyDecision: Equatable, Sendable {
                               menuOpen: Bool = false) -> KeyDecision {
         guard !synthetic else { return .pass }
         if menuOpen {
-            guard flags.intersection(blockingForMenu).isEmpty else { return .pass }
+            guard flags.isDisjoint(with: blockingForMenu) else { return .pass }
             // Arrow keys carry the numeric-pad and Fn flags; only Cmd/Ctrl/Option/Shift matter here.
             guard !flags.contains(.maskShift) else { return .pass }
             switch keyCode {
@@ -47,7 +47,7 @@ public enum KeyDecision: Equatable, Sendable {
             default: return .pass
             }
         }
-        guard capturing, flags.intersection(blocking).isEmpty else { return .pass }
+        guard capturing, flags.isDisjoint(with: blocking) else { return .pass }
         switch keyCode {
         case tabKeyCode: return .swallow(flags.contains(.maskShift) ? .shiftTab : .tab)
         case escapeKeyCode: return flags.contains(.maskShift) ? .pass : .swallow(.escape)
@@ -66,7 +66,7 @@ public enum EditDecision {
     static let otherKeyCodes: Set<Int64> = [123, 124, 125, 126, 115, 119, 116, 121, 117, 36, 76, 48, 53]
 
     public static func classify(keyCode: Int64, flags: CGEventFlags, text: String) -> (EditKind, String?)? {
-        if !flags.intersection([.maskCommand, .maskControl]).isEmpty { return (.other, nil) }
+        if !flags.isDisjoint(with: [.maskCommand, .maskControl]) { return (.other, nil) }
         if keyCode == backspaceKeyCode { return flags.contains(.maskAlternate) ? (.other, nil) : (.backspace, nil) }
         if otherKeyCodes.contains(keyCode) { return (.other, nil) }
         guard !text.isEmpty else { return nil }
@@ -163,7 +163,8 @@ public final class KeyTap: @unchecked Sendable {
     fileprivate func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             // macOS disables slow or interrupted taps; turn it back on (macos-native steering).
-            FileHandle.standardError.write(Data("bob-native: key tap was disabled by macOS (\(type == .tapDisabledByTimeout ? "timeout" : "user input")); re-enabled\n".utf8))
+            let reason = type == .tapDisabledByTimeout ? "timeout" : "user input"
+            FileHandle.standardError.write(Data("bob-native: key tap was disabled by macOS (\(reason)); re-enabled\n".utf8))
             if let port = tap { CGEvent.tapEnable(tap: port, enable: true) }
             return Unmanaged.passUnretained(event)
         }
@@ -207,7 +208,8 @@ private func typedText(_ event: CGEvent) -> String {
     return String(utf16CodeUnits: chars, count: min(length, chars.count))
 }
 
-private func keyTapCallback(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent, refcon: UnsafeMutableRawPointer?) -> Unmanaged<CGEvent>? {
+private func keyTapCallback(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent,
+                            refcon: UnsafeMutableRawPointer?) -> Unmanaged<CGEvent>? {
     guard let refcon else { return Unmanaged.passUnretained(event) }
     return Unmanaged<KeyTap>.fromOpaque(refcon).takeUnretainedValue().handle(type: type, event: event)
 }

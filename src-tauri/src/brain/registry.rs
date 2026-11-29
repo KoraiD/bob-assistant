@@ -245,7 +245,7 @@ impl Registry {
                 Ok(r)
             }
             Err(_) => {
-                let _ = std::fs::rename(path, path.with_extension("json.corrupt"));
+                crate::fsutil::set_aside_corrupt(path);
                 Ok(Self::default())
             }
         }

@@ -18,7 +18,6 @@ if let i = args.firstIndex(of: "--probe") {
     HelperRuntime(mode: .probe(seconds: seconds)).run()
 }
 
-
 //   bob-native --transcribe <audio> --model <ggml.bin> [--lang en] [--audio-ctx N] [--runs N]
 // Measurement tool for dictation models (docs/PERFORMANCE.md). Prints JSON lines with timings and text.
 if let i = args.firstIndex(of: "--transcribe"), args.indices.contains(i + 1) {
@@ -47,8 +46,12 @@ if let i = args.firstIndex(of: "--transcribe"), args.indices.contains(i + 1) {
                                            "transcribe_ms": r.ms, "language": r.language,
                                            "no_speech": Double(r.noSpeechProb), "speech": SpeechGate.hasSpeech(samples),
                                            "text": r.text]
-                let data = try! JSONSerialization.data(withJSONObject: json, options: [.sortedKeys])
-                print(String(data: data, encoding: .utf8)!)
+                if let data = try? JSONSerialization.data(withJSONObject: json, options: [.sortedKeys]),
+                   let text = String(data: data, encoding: .utf8) {
+                    print(text)
+                } else {
+                    print("failed: the result could not be written as JSON")
+                }
             case let .failure(f): print("failed: \(f)")
             }
             finished.signal()

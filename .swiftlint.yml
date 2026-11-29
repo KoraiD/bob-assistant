@@ -1,0 +1,35 @@
+# SwiftLint for the helper and the Test Bench (code review Q-07). The rules that matter for BOB are on and
+# strict: no force casts, force tries or force unwraps on AX values (macos-native steering). Style rules that
+# the code does not follow (short loop names, long dispatch functions) are relaxed rather than fought.
+included:
+  - native/bob-native/Sources
+  - native/bob-native/Tests
+  - native/test-bench/Sources
+  - native/test-bench/Tests
+excluded:
+  - native/bob-native/.build
+  - native/test-bench/.build
+  - native/bob-native/Frameworks
+opt_in_rules:
+  - force_unwrapping
+disabled_rules:
+  - identifier_name        # short names (m, i, p) are normal in small closures
+  - function_body_length
+  - type_body_length
+  - file_length
+  - cyclomatic_complexity  # message decoding and command handling are long switches by nature
+  - large_tuple
+  - nesting
+  - todo
+  - trailing_comma
+  - opening_brace
+  - statement_position
+  - type_name
+line_length:
+  warning: 140
+  error: 200
+  ignores_comments: true
+  ignores_urls: true
+force_cast: error
+force_try: error
+force_unwrapping: error

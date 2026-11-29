@@ -254,8 +254,9 @@ pub enum NativeEvent {
     Unknown,
 }
 
-/// Messages sent by the core to the Swift helper.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// Messages sent by the core to the Swift helper. `Debug` is written by hand below: these carry the user's
+/// text, so it shows lengths, never the text (code review Q-11).
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum CoreCommand {
     HelloAck {
@@ -358,6 +359,125 @@ pub enum CoreCommand {
     /// Any `type` this build does not know.
     #[serde(other)]
     Unknown,
+}
+
+/// "<n chars>": what `Debug` shows instead of text.
+struct Chars(usize);
+impl fmt::Debug for Chars {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "<{} chars>", self.0)
+    }
+}
+fn chars(s: &str) -> Chars {
+    Chars(s.chars().count())
+}
+
+// Manual Debug so text can never leak through `{:?}` logging (code review Q-11).
+impl fmt::Debug for CoreCommand {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        use CoreCommand as C;
+        match self {
+            C::HelloAck { version } => f
+                .debug_struct("HelloAck")
+                .field("version", version)
+                .finish(),
+            C::Reject { reason } => f
+                .debug_struct("Reject")
+                .field("reason", &chars(reason))
+                .finish(),
+            C::ShowChip { text, anchor } => f
+                .debug_struct("ShowChip")
+                .field("text", &chars(text))
+                .field("anchor", anchor)
+                .finish(),
+            C::HideChip => f.write_str("HideChip"),
+            C::InsertText { text } => f
+                .debug_struct("InsertText")
+                .field("text", &chars(text))
+                .finish(),
+            C::PostKey { key } => f.debug_struct("PostKey").field("key", key).finish(),
+            C::CaptureKeys { active } => f
+                .debug_struct("CaptureKeys")
+                .field("active", active)
+                .finish(),
+            C::RequestPermissions => f.write_str("RequestPermissions"),
+            C::SetContextMode {
+                scope,
+                exclude,
+                clipboard,
+            } => f
+                .debug_struct("SetContextMode")
+                .field("scope", scope)
+                .field("excluded_apps", &exclude.len())
+                .field("clipboard", clipboard)
+                .finish(),
+            C::RequestScreenRecording => f.write_str("RequestScreenRecording"),
+            C::ShowMenu {
+                title,
+                items,
+                anchor,
+                preview,
+            } => f
+                .debug_struct("ShowMenu")
+                .field("title", &chars(title))
+                .field("items", &items.len())
+                .field("anchor", anchor)
+                .field("preview", &preview.as_deref().map(chars))
+                .finish(),
+            C::MenuStatus { text, busy, error } => f
+                .debug_struct("MenuStatus")
+                .field("text", &chars(text))
+                .field("busy", busy)
+                .field("error", error)
+                .finish(),
+            C::HideMenu => f.write_str("HideMenu"),
+            C::ReplaceSelection { expected, text } => f
+                .debug_struct("ReplaceSelection")
+                .field("expected", &chars(expected))
+                .field("text", &chars(text))
+                .finish(),
+            C::ReplaceBeforeCaret { expected, text } => f
+                .debug_struct("ReplaceBeforeCaret")
+                .field("expected", &chars(expected))
+                .field("text", &chars(text))
+                .finish(),
+            C::CopyText { text } => f
+                .debug_struct("CopyText")
+                .field("text", &chars(text))
+                .finish(),
+            C::SetHotkey { hotkey } => f.debug_struct("SetHotkey").field("hotkey", hotkey).finish(),
+            C::SetActionHotkeys { hotkeys } => f
+                .debug_struct("SetActionHotkeys")
+                .field("count", &hotkeys.len())
+                .finish(),
+            C::SetDictation {
+                hotkey,
+                model_path,
+                language,
+                prompt,
+                sounds,
+            } => f
+                .debug_struct("SetDictation")
+                .field("hotkey", hotkey)
+                .field("model", &model_path.is_some())
+                .field("language", language)
+                .field("prompt", &prompt.as_deref().map(chars))
+                .field("sounds", sounds)
+                .finish(),
+            C::StartRecording => f.write_str("StartRecording"),
+            C::StopRecording { transcribe } => f
+                .debug_struct("StopRecording")
+                .field("transcribe", transcribe)
+                .finish(),
+            C::Orb { state, text } => f
+                .debug_struct("Orb")
+                .field("state", state)
+                .field("text", &text.as_deref().map(chars))
+                .finish(),
+            C::Quit => f.write_str("Quit"),
+            C::Unknown => f.write_str("Unknown"),
+        }
+    }
 }
 
 // Manual Debug so typed text can never leak through `{:?}` logging.
@@ -577,8 +697,9 @@ impl LineDecoder {
 
 /// Encode a message as one JSON line, including the trailing newline.
 pub fn encode_line<T: Serialize>(msg: &T) -> String {
-    // Serializing these plain data types cannot fail.
-    let mut s = serde_json::to_string(msg).expect("protocol messages are always serializable");
+    // Plain data types serialize, except a position that is NaN or infinite (JSON has no such number). Then a
+    // message of a type nobody handles goes out, instead of a panic on the send path (code review Q-04).
+    let mut s = serde_json::to_string(msg).unwrap_or_else(|_| r#"{"type":"unknown"}"#.to_string());
     s.push('\n');
     s
 }
@@ -712,6 +833,104 @@ mod tests {
             }
         );
         assert!(!err.contains("private"));
+    }
+
+    /// Code review Q-11: commands carry the user's text and never show it in `Debug`.
+    #[test]
+    fn commands_never_show_text_in_debug() {
+        let secret = "Qz8pw1 private words";
+        let anchor = Rect {
+            x: 1.0,
+            y: 2.0,
+            width: 3.0,
+            height: 4.0,
+        };
+        let all = [
+            CoreCommand::Reject {
+                reason: secret.into(),
+            },
+            CoreCommand::ShowChip {
+                text: secret.into(),
+                anchor,
+            },
+            CoreCommand::InsertText {
+                text: secret.into(),
+            },
+            CoreCommand::ShowMenu {
+                title: secret.into(),
+                items: vec![secret.into()],
+                anchor: Some(anchor),
+                preview: Some(secret.into()),
+            },
+            CoreCommand::MenuStatus {
+                text: secret.into(),
+                busy: false,
+                error: true,
+            },
+            CoreCommand::ReplaceSelection {
+                expected: secret.into(),
+                text: secret.into(),
+            },
+            CoreCommand::ReplaceBeforeCaret {
+                expected: secret.into(),
+                text: secret.into(),
+            },
+            CoreCommand::CopyText {
+                text: secret.into(),
+            },
+            CoreCommand::SetContextMode {
+                scope: ContextScope::AllScreens,
+                exclude: vec![secret.into()],
+                clipboard: true,
+            },
+            CoreCommand::SetDictation {
+                hotkey: None,
+                model_path: Some(format!("/Users/{secret}/m.bin")),
+                language: "en".into(),
+                prompt: Some(secret.into()),
+                sounds: true,
+            },
+            CoreCommand::Orb {
+                state: OrbState::Error,
+                text: Some(secret.into()),
+            },
+        ];
+        for c in &all {
+            let shown = format!("{c:?}");
+            assert!(
+                !shown.contains("Qz8pw1") && !shown.contains("private"),
+                "{shown}"
+            );
+        }
+        assert_eq!(
+            format!(
+                "{:?}",
+                CoreCommand::InsertText {
+                    text: secret.into()
+                }
+            ),
+            "InsertText { text: <20 chars> }"
+        );
+    }
+
+    /// Code review Q-04: a position that cannot be written as JSON never panics the sender.
+    #[test]
+    fn a_nan_position_never_panics_the_sender() {
+        let cmd = CoreCommand::ShowChip {
+            text: "x".into(),
+            anchor: Rect {
+                x: f64::NAN,
+                y: 0.0,
+                width: 0.0,
+                height: 0.0,
+            },
+        };
+        // serde_json writes NaN as null; the sender never panics, and the helper drops what it cannot decode.
+        let line = encode_line(&cmd);
+        assert!(
+            line.ends_with('\n') && line.contains("\"type\":\"show_chip\""),
+            "{line}"
+        );
     }
 
     #[test]

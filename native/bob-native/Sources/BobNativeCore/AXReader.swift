@@ -39,6 +39,24 @@ public struct AXSnapshot {
 }
 
 /// Thin wrappers around the Accessibility C API. No force unwraps on AX values (macos-native steering).
+/// Core Foundation values from Accessibility come back as `CFTypeRef`. Each is checked against its type id
+/// before it is treated as that type, so a wrong answer from an app is `nil`, never a crash (code review Q-02:
+/// no force casts on AX values).
+enum CheckedCast {
+    static func element(_ v: CFTypeRef) -> AXUIElement? {
+        CFGetTypeID(v) == AXUIElementGetTypeID() ? unsafeBitCast(v, to: AXUIElement.self) : nil
+    }
+    static func value(_ v: CFTypeRef) -> AXValue? {
+        CFGetTypeID(v) == AXValueGetTypeID() ? unsafeBitCast(v, to: AXValue.self) : nil
+    }
+    static func markerRange(_ v: CFTypeRef) -> AXTextMarkerRange? {
+        CFGetTypeID(v) == AXTextMarkerRangeGetTypeID() ? unsafeBitCast(v, to: AXTextMarkerRange.self) : nil
+    }
+    static func marker(_ v: CFTypeRef) -> AXTextMarker? {
+        CFGetTypeID(v) == AXTextMarkerGetTypeID() ? unsafeBitCast(v, to: AXTextMarker.self) : nil
+    }
+}
+
 public enum AXReader {
     static let editableRoles: Set<String> = ["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"]
 
@@ -55,8 +73,8 @@ public enum AXReader {
         var value: CFTypeRef?
         let system = AXUIElementCreateSystemWide()
         guard AXUIElementCopyAttributeValue(system, kAXFocusedUIElementAttribute as CFString, &value) == .success,
-              let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
-        return (value as! AXUIElement)  // type id checked above
+              let value else { return nil }
+        return CheckedCast.element(value)
     }
 
     static func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
@@ -77,9 +95,9 @@ public enum AXReader {
     }
 
     static func axValue<T: BitwiseCopyable>(_ value: CFTypeRef?, _ type: AXValueType, _ initial: T) -> T? {
-        guard let value, CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
+        guard let value, let axValue = CheckedCast.value(value) else { return nil }
         var out = initial
-        guard AXValueGetValue(value as! AXValue, type, &out) else { return nil }  // type id checked above
+        guard AXValueGetValue(axValue, type, &out) else { return nil }
         return out
     }
 
@@ -124,16 +142,15 @@ public enum AXReader {
     /// Bounds of the caret via text markers, composed like the range API (glyph box first).
     static func textMarkerCaret(_ element: AXUIElement) -> (Rect, CaretSource)? {
         let selected = attribute(element, kAXSelectedTextMarkerRangeAttribute)
-        guard isTextMarkerRange(selected), let selected else { return nil }
-        let range = selected as! AXTextMarkerRange  // type id checked above
+        guard let selected, let range = CheckedCast.markerRange(selected) else { return nil }
 
         let collapsed = markerBounds(element, range)
         var previousBox: Rect?
         var previousIsNewline = false
         let caretMarker = AXTextMarkerRangeCopyEndMarker(range)
         if let previous = parameterized(element, kAXPreviousTextMarkerForTextMarkerParameterizedAttribute, caretMarker),
-           CFGetTypeID(previous) == AXTextMarkerGetTypeID() {
-            let prevRange = AXTextMarkerRangeCreate(kCFAllocatorDefault, previous as! AXTextMarker, caretMarker)
+           let previousMarker = CheckedCast.marker(previous) {
+            let prevRange = AXTextMarkerRangeCreate(kCFAllocatorDefault, previousMarker, caretMarker)
             let text = parameterized(element, kAXStringForTextMarkerRangeParameterizedAttribute, prevRange) as? String
             previousIsNewline = text == "\n" || text == "\r"
             // An empty string means there is no previous character inside this field.
@@ -250,8 +267,8 @@ public enum AXReader {
         guard pid != 0 else { return nil }
         let app = AXUIElementCreateApplication(pid)
         guard let window = attribute(app, kAXFocusedWindowAttribute),
-              CFGetTypeID(window) == AXUIElementGetTypeID() else { return nil }
-        let title = string(window as! AXUIElement, kAXTitleAttribute)  // type id checked above
+              let windowElement = CheckedCast.element(window) else { return nil }
+        let title = string(windowElement, kAXTitleAttribute)
         return title?.isEmpty == false ? title : nil
     }
 

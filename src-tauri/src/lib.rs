@@ -145,7 +145,6 @@ pub fn microphone_label(status: &BridgeStatus) -> String {
     format!("Microphone: {v}")
 }
 
-/// Bind the socket, supervise the helper and forward status changes to the tray and UI.
 /// The engines that consume helper events.
 struct Engines {
     ghost: ghost::engine::GhostHandle,
@@ -156,6 +155,7 @@ struct Engines {
     brains: commands::Brains,
 }
 
+/// Bind the socket, supervise the helper and forward status changes to the tray and UI.
 fn start_native_bridge(
     app: &tauri::App,
     bridge: Bridge,

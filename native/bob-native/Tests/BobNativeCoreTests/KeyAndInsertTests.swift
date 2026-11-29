@@ -35,7 +35,7 @@ struct KeyDecisionTests {
             let d = KeyDecision.decide(keyCode: code, flags: flags, capturing: Bool.random(using: &rng))
             if case .swallow = d {
                 #expect(code == 48 || code == 53)
-                #expect(flags.intersection([.maskCommand, .maskControl, .maskAlternate, .maskSecondaryFn]).isEmpty)
+                #expect(flags.isDisjoint(with: [.maskCommand, .maskControl, .maskAlternate, .maskSecondaryFn]))
             }
         }
     }

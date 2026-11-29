@@ -125,7 +125,7 @@ impl SelectionSettings {
             Ok(text) => serde_json::from_str::<Self>(&text)
                 .map(Self::sanitized)
                 .unwrap_or_else(|_| {
-                    let _ = std::fs::rename(path, path.with_extension("json.corrupt"));
+                    crate::fsutil::set_aside_corrupt(path);
                     Self::default()
                 }),
             Err(_) => Self::default(),

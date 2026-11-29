@@ -11,7 +11,8 @@ default-run = "bob"
 
 [lib]
 name = "bob_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+# rlib only: BOB is a desktop app (staticlib and cdylib are for Tauri's mobile template and slow every build).
+crate-type = ["rlib"]
 
 # Measurement tools: built only with `--features bench`, so the app bundle never contains them.
 [features]

@@ -183,7 +183,8 @@ public final class HelperRuntime: @unchecked Sendable {
         case let .setActionHotkeys(list):
             let failed = hotkeys.registerActions(list)
             if !failed.isEmpty {
-                try? client?.send(NativeEvent.error(message: "action shortcut unavailable: \(failed.map(String.init).joined(separator: ","))"))
+                let names = failed.map(String.init).joined(separator: ",")
+                try? client?.send(NativeEvent.error(message: "action shortcut unavailable: \(names)"))
             }
         case .quit:
             exitCleanly(0)

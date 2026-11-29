@@ -62,8 +62,8 @@ public final class SocketClient: @unchecked Sendable {
         guard !closedFlag else { throw SocketError.closed }
         var offset = 0
         try data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
-            while offset < raw.count {
-                let n = Darwin.write(fd, raw.baseAddress!.advanced(by: offset), raw.count - offset)
+            while offset < raw.count, let base = raw.baseAddress {
+                let n = Darwin.write(fd, base.advanced(by: offset), raw.count - offset)
                 if n < 0 {
                     if errno == EINTR { continue }
                     throw SocketError.system("write", errno)
