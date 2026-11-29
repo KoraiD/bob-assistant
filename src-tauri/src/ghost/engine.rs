@@ -74,6 +74,8 @@ pub enum Input {
         before: String,
         text: String,
         fix: Option<Fix>,
+        /// The request will send nothing more for this chip: its last word is whole (code review GT-20).
+        done: bool,
     },
     /// Request `generation` finished (or failed) without a newer chip. `error` is shown in the UI; the log
     /// only gets `log`, which never holds a server's message (code review LOG-02).
@@ -527,6 +529,8 @@ pub fn spawn_ctx(
         predicted: None,
         drawn_for: 0,
         quiet_reason: None,
+        chip_complete: false,
+        waiting_key: None,
         sideways_since: None,
         dismissed_typos: Default::default(),
     };
@@ -562,6 +566,10 @@ struct Engine {
     drawn_for: usize,
     /// Why Ghost Text is quiet, as last logged (code review LOG-01).
     quiet_reason: Option<&'static str>,
+    /// The chip on screen will not grow any more: its last word is whole (code review GT-20).
+    chip_complete: bool,
+    /// A Tab or Shift+Tab that waits for the last, unfinished word of a streaming chip.
+    waiting_key: Option<(Key, Option<String>)>,
     /// Since when the caret has moved while the text stayed the same.
     sideways_since: Option<Instant>,
     /// Words whose fix the user dismissed with Esc (this session only).
@@ -691,6 +699,13 @@ impl Engine {
         self.sink.send(CoreCommand::PostKey { key });
     }
 
+    /// Run the Tab or Shift+Tab that waited for the end of the chip's last word.
+    fn resume_waiting_key(&mut self) {
+        if let Some((key, shown)) = self.waiting_key.take() {
+            self.on_key(key, shown);
+        }
+    }
+
     /// A key reached the app while a chip was shown (code review GT-01, GT-04, GT-10).
     fn on_edit(&mut self, kind: EditKind, text: Option<String>) {
         let (Some(chip), Some(base)) = (self.chip.clone(), self.base()) else {
@@ -804,6 +819,7 @@ impl Engine {
                 before,
                 text,
                 fix,
+                done,
             } => {
                 // What the user typed or accepted since the request was made (code review GT-02, GT-03): later
                 // tokens still count, but only the part not yet typed or accepted is shown.
@@ -860,13 +876,24 @@ impl Engine {
                 let visible = match chip::type_through(&text, typed.as_deref().unwrap_or_default())
                 {
                     TypeThrough::Advance(rest) => rest,
-                    TypeThrough::Exhausted | TypeThrough::Diverged => return,
+                    other => {
+                        log::trace!("ghost: chip not shown: typed text {other:?}");
+                        return;
+                    }
                 };
                 let drawn_for = base.as_ref().map_or(0, String::len);
+                let complete = done || fix.is_some();
                 self.show(Chip { text, before, fix }, caret, visible, drawn_for);
+                self.chip_complete = complete;
+                self.resume_waiting_key();
             }
             Input::Done { generation, error } => {
                 log::trace!("ghost: request {generation} done");
+                // Nothing more will come: the last word of the chip on screen is whole.
+                if generation == self.generation && self.chip.is_some() {
+                    self.chip_complete = true;
+                    self.resume_waiting_key();
+                }
                 if let Some((e, summary)) = error {
                     if generation == self.generation {
                         log::warn!("ghost: request failed: {summary}");
@@ -1079,6 +1106,15 @@ impl Engine {
         match key {
             Key::Tab => {
                 let (word, rest) = chip::accept_word(&visible);
+                // A chip that is still streaming may end in half a word ("vers" for "version"): wait for it
+                // instead of inserting a fragment (code review GT-20).
+                if !self.chip_complete
+                    && rest.trim().is_empty()
+                    && !visible.ends_with(char::is_whitespace)
+                {
+                    self.waiting_key = Some((key, shown));
+                    return;
+                }
                 self.stat(|s| s.accepted_words += 1);
                 let n = crate::usage::words(&word);
                 crate::usage::record(|d| {
@@ -1097,7 +1133,17 @@ impl Engine {
             Key::ShiftTab => {
                 // Code review GT-14: take what the user saw, finishing its last word, not words that streamed in after
                 // the key press.
-                let visible = chip::accept_shown(&visible, shown.as_deref());
+                let mut visible = chip::accept_shown(&visible, shown.as_deref());
+                if !self.chip_complete && !visible.ends_with(char::is_whitespace) {
+                    // Whole words only while the chip streams; a lone unfinished word waits (code review GT-20).
+                    match visible.trim_end().rfind(char::is_whitespace) {
+                        Some(i) if i > 0 && !visible[..i].trim().is_empty() => visible.truncate(i),
+                        _ => {
+                            self.waiting_key = Some((key, shown));
+                            return;
+                        }
+                    }
+                }
                 self.stat(|s| s.accepted_all += 1);
                 let n = crate::usage::words(&visible);
                 crate::usage::record(|d| {
@@ -1163,6 +1209,7 @@ impl Engine {
                 before,
                 text: format!("{word} → {fix}"),
                 fix: Some(chip),
+                done: true,
             });
         }));
     }
@@ -1199,6 +1246,8 @@ impl Engine {
     }
 
     fn hide(&mut self) {
+        self.chip_complete = false;
+        self.waiting_key = None;
         if self.chip.take().is_some() {
             self.sink.send(CoreCommand::HideChip);
         }
@@ -1350,6 +1399,7 @@ impl Engine {
                                     before: before.clone(),
                                     text: chip.unwrap_or_default(),
                                     fix: None,
+                                    done: true,
                                 });
                             }
                         }
@@ -1388,6 +1438,7 @@ impl Engine {
                             before: before.clone(),
                             text: String::new(),
                             fix: None,
+                            done: true,
                         });
                     }
                     break;
@@ -1401,13 +1452,18 @@ impl Engine {
                             before: before.clone(),
                             text: chip,
                             fix: None,
+                            done,
                         });
                     }
                     if done {
+                        log::trace!(
+                            "ghost: stream ended by the engine (language cut {cut}, cap or gap end {gap_done})"
+                        );
                         break; // dropping the stream stops generation on the server
                     }
                 }
             }
+            log::trace!("ghost: stream over ({} raw chars)", raw.chars().count());
             send_done(None);
         }));
     }
@@ -1976,6 +2032,7 @@ mod tests {
                 before: "The design looks".into(),
                 text: " much cleaner and".into(),
                 fix: None,
+                done: false,
             });
         }
         settle(50).await;
@@ -2059,6 +2116,87 @@ mod tests {
             "GT-3/GT-4: no prompt may be sent from a quiet zone"
         );
         assert!(rec.chips().is_empty());
+    }
+
+    /// Code review GT-20: while a chip streams, its last word may be unfinished ("ver" for "version"); an
+    /// accept waits for it, and Shift+Tab takes whole words only.
+    #[tokio::test]
+    async fn an_accept_never_inserts_a_half_streamed_word() {
+        let (g, rec, _server, _root) =
+            setup(&[" ver", "sion", " of", " it."], Duration::from_millis(120)).await;
+        g.native(text("The new"));
+        let mut shown = vec![];
+        for _ in 0..100 {
+            settle(10).await;
+            shown = rec.chips();
+            if !shown.is_empty() {
+                break;
+            }
+        }
+        assert_eq!(
+            shown,
+            vec![" ver".to_string()],
+            "the first chip is half a word"
+        );
+        rec.take();
+        g.native(NativeEvent::Key {
+            key: Key::Tab,
+            shown: Some(" ver".into()),
+        });
+        settle(20).await;
+        assert!(
+            !rec.take()
+                .iter()
+                .any(|c| matches!(c, CoreCommand::InsertText { .. })),
+            "nothing is inserted while the word is unfinished"
+        );
+        settle(400).await;
+        let inserted: Vec<CoreCommand> = rec
+            .take()
+            .into_iter()
+            .filter(|c| matches!(c, CoreCommand::InsertText { .. }))
+            .collect();
+        assert_eq!(
+            inserted,
+            vec![CoreCommand::InsertText {
+                text: " version".into()
+            }]
+        );
+    }
+
+    #[tokio::test]
+    async fn shift_tab_on_a_streaming_chip_takes_whole_words_only() {
+        let (g, rec, _server, _root) = setup(
+            &[" ver", "sion", " of", " the", " thing."],
+            Duration::from_millis(120),
+        )
+        .await;
+        g.native(text("The new"));
+        // Wait for a chip with two words, the second half streamed.
+        for _ in 0..200 {
+            settle(10).await;
+            if rec.chips().iter().any(|c| c == " version of") {
+                break;
+            }
+        }
+        rec.take();
+        g.native(NativeEvent::Key {
+            key: Key::ShiftTab,
+            shown: Some(" version of".into()),
+        });
+        settle(20).await;
+        let first: Vec<CoreCommand> = rec
+            .take()
+            .into_iter()
+            .filter(|c| matches!(c, CoreCommand::InsertText { .. }))
+            .collect();
+        // " of" may still grow ("off"): only " version" goes in now.
+        assert_eq!(
+            first,
+            vec![CoreCommand::InsertText {
+                text: " version".into()
+            }]
+        );
     }
 
     /// Code review LOG-01: why Ghost Text stays quiet is logged once per change, never the text.

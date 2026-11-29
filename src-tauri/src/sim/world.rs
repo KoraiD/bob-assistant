@@ -1049,14 +1049,27 @@ impl World {
                             tail(&a.before, 30)
                         ),
                     ),
-                    Some(e) if e != s => self.defect(
-                        Kind::WrongInsert,
-                        format!(
-                            "{:?} after {:?}: expected {e:?}, inserted {s:?}",
-                            a.key,
-                            tail(&a.before, 30)
-                        ),
-                    ),
+                    // While a chip streams, BOB inserts only whole words (code review GT-20): a shorter insert that
+                    // ends at a word boundary of the expectation is right, and so is one that completes the
+                    // last word the key press saw cut short.
+                    Some(e)
+                        if e != s
+                            && !(!s.trim().is_empty()
+                                && ((a.key == Key::ShiftTab
+                                    && e.starts_with(s)
+                                    && e[s.len()..].starts_with(char::is_whitespace))
+                                    || (s.starts_with(&e)
+                                        && !s[e.len()..].contains(char::is_whitespace)))) =>
+                    {
+                        self.defect(
+                            Kind::WrongInsert,
+                            format!(
+                                "{:?} after {:?}: expected {e:?}, inserted {s:?}",
+                                a.key,
+                                tail(&a.before, 30)
+                            ),
+                        )
+                    }
                     Some(_) => {}
                 },
             }
@@ -1103,7 +1116,8 @@ impl World {
         if !s.ends_with(char::is_alphanumeric) {
             return;
         }
-        let after = normalize_typed(&format!("{before}{s}"));
+        // Quotes folded: smart-quote apps rewrite what BOB typed, the model's text has straight ones.
+        let after = chip::fold_quotes(&normalize_typed(&format!("{before}{s}")));
         let calls = self
             .calls
             .lock()
@@ -1112,17 +1126,24 @@ impl World {
         // The model's path: its prompt (the text, or its last window, when asked) plus the polished answer.
         // Find where that prompt sits in the text now; if the path continues past the insertion with a
         // letter, the insertion cut a word short.
-        let next = calls.iter().rev().find_map(|c| {
-            if c.prompt.is_empty() {
-                return None;
-            }
-            let polished = chip::polish(&c.answer, &c.prompt)?;
-            let path = format!("{}{polished}", c.prompt);
-            after
-                .match_indices(c.prompt.as_str())
-                .find_map(|(i, _)| path.strip_prefix(&after[i..]))
-                .and_then(|rest| rest.chars().next())
-        });
+        let next = calls
+            .iter()
+            .rev()
+            .find_map(|c| {
+                if c.prompt.is_empty() {
+                    return None;
+                }
+                let polished = chip::polish(&c.answer, &c.prompt)?;
+                let prompt = chip::fold_quotes(&c.prompt);
+                let path = chip::fold_quotes(&format!("{}{polished}", c.prompt));
+                let rest = after
+                    .match_indices(prompt.as_str())
+                    .find_map(|(i, _)| path.strip_prefix(&after[i..]))?;
+                // The latest request that fits decides, also when nothing follows the insertion: an older
+                // request that happens to continue it is no proof (it made "version me" look cut).
+                Some(rest.chars().next())
+            })
+            .flatten();
         if next.is_some_and(char::is_alphanumeric) {
             self.defect(
                 Kind::Fragment,

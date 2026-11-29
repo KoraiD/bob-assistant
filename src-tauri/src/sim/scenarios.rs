@@ -125,11 +125,17 @@ async fn h3_a_token_after_tab_does_not_bring_the_word_back() {
     ];
     let r = play(1, ELECTRON, model, steps).await;
     assert_clean(&r, &format!("{TYPED} you as"));
-    let tab = first_tab_us(&r);
+    // From the first insertion: a Tab on a word that is still streaming waits for its end (code review GT-20),
+    // and the chip may grow meanwhile; after the word went in, it must not come back.
+    let inserted = r
+        .log
+        .iter()
+        .find(|l| l.who == "app" && l.what.starts_with("BOB inserted"))
+        .map_or(0, |l| l.at_us);
     let repainted = r
         .log
         .iter()
-        .any(|l| l.at_us > tab && l.who == "chip" && l.what.starts_with("shows \" you"));
+        .any(|l| l.at_us > inserted && l.who == "chip" && l.what.starts_with("shows \" you"));
     assert!(!repainted, "the accepted word came back on screen");
 }
 

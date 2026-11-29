@@ -46,6 +46,9 @@ All notable changes to BOB. The format follows [Keep a Changelog](https://keepac
 - Redaction also finds keys glued to other text by punctuation (CSV, tables, code, quotes) and long lowercase
   tokens that mix letters and digits, such as UUIDs.
 ### Fixed
+- Ghost Text: pressing Tab or Shift+Tab while a suggestion is still arriving no longer inserts half a word
+  ("vers" for "version"). Shift+Tab takes the whole words that are there; Tab on a word that may still grow
+  waits a moment for it.
 - Selection Actions and Dictation cleanup no longer see the text after the cursor. The default model often
   answered Fix grammar with that text instead of fixing the selection.
 - A Quit sent to BOB's helper (`tell application id "dev.bob.assistant.native" to quit`, or a logout) quits all

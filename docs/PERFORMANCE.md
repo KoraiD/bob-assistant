@@ -343,7 +343,8 @@ app profile (about 23,600 keys each) in the simulator. Defects per 1000 keys:
 | Electron (Accessibility 60 to 250 ms late) | 67.1 | 13.0 |
 | Chrome | 38.9 | 8.8 |
 What is left, per 1000 keys: Fragment 5 to 10 (a chip that stops inside a word although the model's answer goes
-on; not the server's token limit, which GT-19 now handles and which did not change the rate; finding GT-20), GluedWord 1 to 4 and DoubleSpace 0.5 to 2 in Electron and Chrome
+on; not the server's token limit, which GT-19 now handles and which did not change the rate; found and fixed as
+GT-20, see the soak after it below), GluedWord 1 to 4 and DoubleSpace 0.5 to 2 in Electron and Chrome
 (the text after the caret that decides a gap chip's space is read late), WrongInsert 0.4 to 0.6. Two steps
 mattered most besides the fixes themselves: hiding a chip as soon as its last word is taken (an extra Shift+Tab
 went to a chip that was already used up), and taking a gap chip's words with the space after them ("latera").
@@ -404,3 +405,20 @@ had it replaced the selection, contains the marker or lost the selection's key w
 Without change 3, Fix grammar replaced a selection with the text after the cursor in 8 of 12 ordinary runs; that
 text is read through Accessibility, which is on by default. Ghost Text still uses it for suggestions inside a
 sentence, which the user sees before accepting.
+
+## Soak after the streaming-word fix (code review GT-20, 2026-11-29)
+Fragment, the largest defect left after Batch B, had two causes. **Product:** a Tab or Shift+Tab pressed while a
+chip was still streaming inserted what was on screen, which can end in half a word ("vers" for "version"). The
+engine now knows whether a chip's request has finished: until then Shift+Tab takes whole words only, and a Tab on a
+word that may still grow waits for it (nothing is inserted, the key is kept). **Oracle:** the simulator's
+Fragment check let an older request decide when the latest one matched exactly (it called "version me" cut,
+although "me" is a whole word), and compared straight with curly quotes. Both fixed, with their tests.
+`SIM_SESSIONS=300 cargo test --release --lib sim::random::soak -- --ignored --nocapture`, defects per 1000 keys:
+| Profile | After Batch B | After GT-20 |
+|---|---|---|
+| TextEdit | 5.6 | 0.3 |
+| TextEdit with smart quotes | 10.7 | 0.3 |
+| Electron | 13.0 | 7.6 |
+| Chrome | 8.8 | 2.5 |
+What is left is mostly Electron: GluedWord 3.9 and DoubleSpace 2.4 per 1000 keys (the text after the caret that
+decides a gap chip's space is read late), and WrongInsert 0.5.
