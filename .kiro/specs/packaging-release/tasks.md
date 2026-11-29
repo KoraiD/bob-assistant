@@ -10,6 +10,6 @@ Plan tasks 10 and 12 (repo hygiene).
 - [x] 5.1 Bundle llama-server and its dylibs (`scripts/build-release.sh`)
 - [x] 6. First-run model download (_PR-5_): welcome tour with the recommendation for this Mac (Task 11)
 - [x] 7. Signed DMG; notarization ready behind `BOB_NOTARY_PROFILE`, not run yet (_PR-4_, docs/RELEASE.md)
-- [ ] 8. Clean-account install test; record in docs (_PR-1_)
+- [ ] 8. (owner check) Clean-account install test; record in docs (_PR-1_)
 - [x] 9. README install and build steps, THIRD_PARTY_NOTICES.md (_PR-3, PR-8_)
   - [ ] 9.1 Screenshots or a GIF in the README (after the demo recording)

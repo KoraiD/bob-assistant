@@ -11,7 +11,7 @@ Tick a box in the same commit as the code.
 - [x] 7. Benchmark: `ghost-bench --context` with a sample profile, seeded memory and window titles; results in docs/PERFORMANCE.md (_PC-8_): memory is the only layer above noise (+8.5 points right word, +4 ms p50)
 - [x] 8. Owner decision on Ghost Text defaults after the benchmark (_PC-8, PC-8a_): memory off by default, offered alone, window title only as an add-on; enforced by `ContextSettings::sanitized` and the Personalize card
 - [x] 9. Selection Actions and Dictation use `chat_system` (Tasks 7 and 8)
-- [ ] 10. Manual check: screen context in Mail, Safari and a second display; compatibility matrix
+- [ ] 10. (owner check) Manual check: screen context in Mail, Safari and a second display; compatibility matrix
 - [x] 11. Writing style: quote style applied to Ghost chips, dictation and rewrites; spelling preference in `chat_system` (Task 11)
 - [x] 12. Per-app modes (proposal 5), preferred languages, style notes (Task 12a; tests and style-bench)
 - [x] 13. Clipboard layer (proposal 16): opt-in, protocol `clipboard_text` and `set_context_mode.clipboard`, private items skipped (Swift and Rust tests)

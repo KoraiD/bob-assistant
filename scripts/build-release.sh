@@ -57,6 +57,7 @@ otool -l "$APP/Contents/MacOS/bob-native" | grep -q "@executable_path/../Framewo
 cp "$LLAMA/llama-server" "$APP/Contents/Resources/llama/"
 for lib in $LLAMA_LIBS; do cp -L "$LLAMA/$lib" "$APP/Contents/Resources/llama/$lib"; done
 cp "$LLAMA/LICENSE-llama.cpp" THIRD_PARTY_NOTICES.md LICENSE "$APP/Contents/Resources/"
+python3 scripts/gen-licenses.py "$APP/Contents/Resources/THIRD_PARTY_LICENSES.txt"
 xattr -cr "$APP"
 
 echo "== sign ($([ "$IDENTITY" = "-" ] && echo "ad-hoc" || echo "configured identity"))"

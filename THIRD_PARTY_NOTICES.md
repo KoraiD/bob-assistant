@@ -25,3 +25,7 @@ uses only Apple system frameworks.
 Design decisions cite public documentation and source, for example the llama.cpp server README and the Chromium
 accessibility source (`browser_accessibility_cocoa.mm`); see `docs/ARCHITECTURE.md` and `docs/COMPATIBILITY.md`.
 No code was copied from them.
+## License texts in the app
+The release bundle carries `THIRD_PARTY_LICENSES.txt` next to this file. `scripts/gen-licenses.py` writes it at
+release time with the full license and copyright files of every Rust crate in the macOS build, every npm package
+bundled into the UI, and whisper.cpp (llama.cpp's license is `LICENSE-llama.cpp`). It is generated, not stored here.

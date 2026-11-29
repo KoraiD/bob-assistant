@@ -10,5 +10,5 @@ Plan task 2.
 - [x] 4. Permission detection and onboarding links (Accessibility, Microphone) (_NB-6_)
 - [x] 5. AX focus/text/selection/caret observation via AXObserver (_NB-7_)
 - [x] 6. Test chip at the caret in TextEdit and Notes
-- [ ] 7. Compatibility matrix (procedure written; needs the owner to run `make probe` per app) in `docs/COMPATIBILITY.md` (TextEdit, Notes, Mail, Safari, Chrome, VS Code, Slack) (_NB-9_)
-- [ ] 8. Resolve spike questions: TCC attribution of nested helper (needs the packaged app, Task 10); whisper-server availability (Task 8)
+- [ ] 7. (owner check) Compatibility matrix (procedure written; needs the owner to run `make probe` per app) in `docs/COMPATIBILITY.md` (TextEdit, Notes, Mail, Safari, Chrome, VS Code, Slack) (_NB-9_)
+- [ ] 8. (owner check) Resolve spike questions: TCC attribution of nested helper (needs the packaged app, Task 10); whisper-server availability (Task 8)

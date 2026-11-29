@@ -26,7 +26,7 @@ feature that changes the answer.
 |---|---|---|
 | Keys typed while a suggestion is shown | from the helper to BOB's core over the local socket, so Tab acts on what you really typed even when the app reports it late; like the text before the caret, never logged and never sent anywhere else | not stored |
 | Text before the caret (Ghost Text) | the active Ghost brain, after redaction; a cloud brain gets nothing while the cursor is inside a word that may be the start of a key | not stored |
-| Accepted phrases | local `ghost-memory.json` (at most 200 phrases of 64 characters, most recent first; secret-looking text is never kept); not sent to any brain yet | yes, locally; view and "Forget all" in the Ghost card |
+| Accepted phrases | local `ghost-memory.json` (at most 200 phrases of 64 characters, most recent first; secret-looking text is never kept); sent to a brain only as part of Ghost Text context, and only when you allow "Memory" for that brain (off by default for cloud brains); never to AI agents | yes, locally; view and "Forget all" in the Ghost card |
 | Quiet apps, Ghost on/off | local `ghost-settings.json` | yes, locally |
 | Recently used apps (bundle id and name, last 12) | the quiet-apps list in the Ghost card | in memory only, gone when BOB quits |
 | Your profile | local `profile.md` (0600), edited in Personalize; sent only to allowed brains, redacted | yes, locally |

@@ -9,14 +9,14 @@ Plan tasks 4 to 6. Tick a box in the same commit as the code.
   - [x] 2.1 Mock-brain integration tests (cancellation, streaming, backoff)
 - [x] 3. Native: chip NSPanel, conditional event tap, insertion (_GT-5, GT-10 to GT-14_)
   - [x] 3.1 Swift tests for chip geometry and key-swallow decision logic
-- [ ] 4. Wire native <-> engine end to end in TextEdit and Notes (_GT-1 to GT-12_): wired and tested up to the helper; **typing in real apps needs the owner's Accessibility grant for BOB.app**
+- [x] 4. Wire native <-> engine end to end in TextEdit and Notes (_GT-1 to GT-12_): wired, and checked by the owner in real apps with the Test Bench (code review)
 - [x] 5. Quiet zones: secure fields, no caret, active selection (_GT-3_, GT-4); per-app quiet list (terminals, password managers, BOB; user switches in the Ghost card, persisted in `ghost-settings.json`)
-- [ ] 6. Robustness and personalization (_GT-4, GT-9, GT-17_)
+- [x] 6. Robustness and personalization (_GT-4, GT-9, GT-17_)
   - [x] 6.1 Chromium/Electron caret via text markers (done in native-bridge Task 2); missing caret bounds stay quiet
   - [x] 6.2 Accepted-phrase memory: bounded, persisted, viewable and clearable in the Ghost card
-  - [ ] 6.3 Personalization context stack (base prompt, settings, profile file, visible context, memory in prompts): waits on the owner's decisions, see docs/PRIVACY.md
+  - [x] 6.3 Personalization context stack (base prompt, settings, profile file, visible context, memory in prompts): built (see docs/PRIVACY.md)
 - [x] 7. Benchmark harness and tuning; record results in `docs/PERFORMANCE.md` (_GT-19, GT-20_): `ghost-bench`, oracle CI test, model and settings sweep, prompt-cache evidence
-- [ ] 8. Docs: ARCHITECTURE, PRIVACY, COMPATIBILITY updated; journal entry
+- [x] 8. Docs: ARCHITECTURE, PRIVACY, COMPATIBILITY updated; journal entry
 
 ## Additions (2026-11-25)
 - [x] Typo fixes from the macOS spell checker (`typo` event, `replace_before_caret`; Swift and engine tests)
