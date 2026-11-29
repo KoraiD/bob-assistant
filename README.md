@@ -1,39 +1,56 @@
 # BOB: Bring Your Own Brain
 
 <p align="center"><img src="assets/bob-icon.png" alt="BOB, a friendly ghost" width="140" /></p>
+
 <p align="center"><em>A friendly ghost that helps you write in every Mac app, with the AI model you choose.</em></p>
 
 BOB is a privacy-first writing assistant for macOS. It works in any app you type in and runs on a model on your
 Mac by default (llama.cpp and whisper.cpp). You can also connect Ollama, LM Studio or any OpenAI-compatible service.
 
 ## Highlights
+
 - **Works everywhere you type.** Mail, Notes, Slack, your browser, your editor. No copy and paste into a chat window.
 - **You choose the brain.** A model on your Mac by default, or Ollama, LM Studio or any OpenAI-compatible service.
 - **Private by design.** No accounts, no telemetry. Speech is recognized on your Mac and audio is never saved.
 - **Fast.** In our benchmark the first suggestion appears about 90 ms after you stop typing ([details](docs/PERFORMANCE.md)).
 - **Yours to configure.** Every shortcut can be changed or turned off.
+
 ## Features
+
 ### Ghost Text: the next words, right at your cursor
+
 Pause while typing and BOB shows what could come next. `Tab` takes a word, `⇧Tab` takes the rest, `Esc` dismisses.
 It also fixes typos as you finish a word, fills the gap when you edit the middle of a sentence, and stays out of
 the way of an app's own lists (Slack `@mentions`, emoji pickers). It never suggests in password fields.
+
 <p align="center"><img src="assets/ghost-text.gif" alt="Typing in TextEdit: BOB suggests the next words in a dark chip, Tab and Shift+Tab accept them" width="720" /></p>
+
 ### Selection Actions: rewrite in place
+
 Select text, press `⌘⇧J`, and choose: fix grammar, rephrase, shorten, make friendlier or more professional,
 summarize, translate, or your own action (each can have its own shortcut). The result replaces the selection and
 `⌘Z` undoes it. Explain and Reply show an answer you can copy or insert instead.
+
 <p align="center"><img src="assets/selection-actions.gif" alt="Selecting a sentence in TextEdit, choosing Make professional in BOB's menu, and the sentence being rewritten" width="720" /></p>
+
 ### Voice Dictation: speak, and it types
+
 Hold `⌥Space` (or tap it), speak, and clean text appears at the cursor. Speak over a selection to edit it
 ("make this friendlier"). Recognition runs on your Mac with whisper.cpp in many languages.
+
 ### Brains: bring your own
+
 Use BOB's built-in local model, Ollama, LM Studio, or a cloud service. Each brain is labeled, and personal context
 goes only to the brains you allow. API keys stay in the macOS Keychain.
+
 ### Personalize, Shortcuts and AI agents
+
 Tell BOB who you are and how you write (a Markdown profile), choose what it may see, and change or disable any
 shortcut in Settings > Shortcuts. Kiro and other MCP clients can use BOB's models too; this is off by default
 ([docs/MCP.md](docs/MCP.md)).
+
 ## Screenshots
+
 <table>
 <tr>
 <td align="center"><img src="assets/screenshots/overview.png" alt="Overview with the three features and permissions" width="400" /><br /><sub>Overview</sub></td>
@@ -51,6 +68,7 @@ shortcut in Settings > Shortcuts. Kiro and other MCP clients can use BOB's model
 <td align="center" colspan="2"><img src="assets/screenshots/settings.png" alt="Settings: login, theme and updates" width="400" /><br /><sub>Settings</sub></td>
 </tr>
 </table>
+
 Screenshots are of BOB 0.5.0-beta.1, taken with `scripts/screenshots.sh`; the GIFs were recorded with
 `scripts/record-gifs.sh`, both on the build machine.
 Built for **Kiroween 2026** (category: Frankenstein) with [Kiro](https://kiro.dev). The `.kiro` folder holds the
