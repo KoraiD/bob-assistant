@@ -15,7 +15,7 @@
 - [x] 13. Batch A: security and privacy of what BOB starts and sends (_SEC-12, SEC-13, VD-02, SEC-07, SEC-01, SEC-03, SEC-09, LOG-03, SEC-17, SEC-02_)
 - [x] 14. Batch B: Ghost Text correctness (_GT-01 to GT-12, GT-16 to GT-18, P-01_); simulator scenarios un-ignored; soak numbers recorded (Test Bench runs and the GT-12 live check by the owner)
 - [x] 15. Batch C: Selection Actions, Dictation and the shell (_VD-01, VD-03, SA-01, PAUSE-01, SEC-05, BR-02, BR-03, Q-13, SUP-04_)
-- [ ] 16. Batch D and E: hardening that needs design (_SEC-06, SEC-16, SEC-15, SEC-04, SEC-10, SEC-11, SEC-14, SEC-08, GT-20_), logging, tests and performance (_LOG-01, LOG-02, LOG-04, TEST-01 to TEST-08, P-02, P-03_)
+- [x] 16. Batch D and E: hardening that needs design (_SEC-06, SEC-16, SEC-15, SEC-04, SEC-10, SEC-11, SEC-14, SEC-08, GT-20_), logging, tests and performance (_LOG-01, LOG-02, LOG-04, TEST-01 to TEST-08, P-02, P-03_)
 - [ ] 17. Batch F: code quality and UI (_Q-01 to Q-15, UI-01, A11Y-01, SUP-01_)
 - [ ] 18. CI gates (_CI-01 to CI-04, Q-07_): actions pinned by commit, `cargo deny`, ESLint, SwiftLint config, timeouts
 - [ ] 19. Docs consolidation (_DOC-02, DOC-03, SUP-02, SUP-03, L-01_): no duplication, no stale claims, plain style
