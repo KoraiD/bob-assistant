@@ -213,3 +213,10 @@ Rust: tauri 2, serde, serde_json (float_roundtrip), log, env_logger, tokio, reqw
 thiserror, sha2 0.11 (optimized in debug builds too), hex, rand, url, keyring (apple-native), libc (system home and temp folders; it was already in the
 build through other crates); dev: proptest. JS: react 18, vite 6, tailwind 4, vitest 3,
 @tauri-apps/api. Swift: standard library and Swift Testing only (no third-party packages).
+
+### Checks that run in CI
+Dev-only tools, none of them shipped: ESLint 9 with typescript-eslint and the React hooks plugin (`npm run lint`),
+SwiftLint in strict mode (`.swiftlint.yml`, with a looser `Tests/.swiftlint.yml` that allows force unwraps in
+fixtures), `cargo deny` (`deny.toml`: license allow-list for the macOS target, no unknown registries or git
+sources), `cargo audit` and `npm audit`. GitHub Actions are pinned to commit hashes, and every job has a timeout.
+`make lint` runs the same linters locally. Prettier is not used: formatting stays with the editor.

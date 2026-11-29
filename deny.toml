@@ -1,0 +1,19 @@
+# cargo-deny policy (code review CI-02). Run: cargo deny --manifest-path src-tauri/Cargo.toml check
+[graph]
+targets = ["aarch64-apple-darwin"]
+
+[licenses]
+allow = [
+  "MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC",
+  "Unicode-3.0", "Zlib", "MPL-2.0", "CC0-1.0", "0BSD",
+  "Unlicense",
+]
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

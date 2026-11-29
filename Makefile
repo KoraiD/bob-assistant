@@ -63,13 +63,16 @@ test-bench: ## Test Bench: a test BOB (separate profile) suggests while a typist
 screenshot: ## Capture the UI with headless Chrome into bench-results/local/ (visual review)
 	bash scripts/screenshot.sh
 
-lint: ## Clippy (deny warnings) + TypeScript typecheck
+lint: ## Clippy (deny warnings), TypeScript typecheck, ESLint, SwiftLint (strict)
 	cargo clippy --manifest-path $(CARGO_MANIFEST) --all-targets --all-features -- -D warnings
 	npm run typecheck
+	npm run lint
+	swiftlint lint --strict --quiet
 
 audit: ## Security advisories: Rust crates (cargo-audit) and npm packages
 	cargo audit --file src-tauri/Cargo.lock
 	npm audit
+	cargo deny --manifest-path $(CARGO_MANIFEST) check
 
 fmt: ## Format Rust code
 	cargo fmt --manifest-path $(CARGO_MANIFEST)
