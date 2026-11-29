@@ -52,6 +52,11 @@ What BOB protects, how, and how it is checked. Privacy (what data goes where) is
 | Typo fixes delete only the exact word they were made for, and never in a password field | `HelperRuntime.swift` (`replace_before_caret`) |
 | Release builds start only their own bundled programs and use only their own folders: the development overrides (`BOB_HOME`, `BOB_NATIVE_PATH`, `BOB_LLAMA_SERVER`, `BOB_CONTROL_SOCKET`) are read in debug builds only, and at launch BOB removes them and takes `HOME`, `TMPDIR` and `PATH` from the system, not from whoever started it (`open --env`, a login item). System tools run by absolute path | `paths::dev_env`, `paths::harden_environment` (tests), `supervisor::locate_helper`, `brain/sidecar.rs` |
 
+## Known gaps
+- The older hotkey pickers (`selection_set_settings`, `dictation_set_settings`) do not run `shortcuts::validate`, so a
+  preset there can duplicate a remapped Ghost key or another shortcut. The effect is a conflicting binding, not a
+  privacy issue; the Shortcuts section refuses such duplicates.
+
 ## Dependency advisories
 `make audit` runs `cargo audit` (RustSec) and `npm audit`; CI runs both on every push.
 

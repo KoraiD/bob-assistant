@@ -649,6 +649,11 @@ pub fn run() {
                 }
             }
             let mcp_on = general.mcp_enabled;
+            // General must be managed before the update task starts: its first round reads the flag.
+            app.manage(shell::General {
+                path: general_path,
+                settings: Mutex::new(general),
+            });
             // Update check: nothing is requested unless the user clicks the button or turns on the
             // automatic check; with it off the daily task only looks at the flag.
             let updates = std::sync::Arc::new(update_check::UpdateState::default());
@@ -671,10 +676,6 @@ pub fn run() {
                     task_state.store(r);
                 },
             ));
-            app.manage(shell::General {
-                path: general_path,
-                settings: Mutex::new(general),
-            });
             app.manage(shell::Mcp::default());
             let pause = std::sync::Arc::new(pause::Pause::default());
             app.manage(pause.clone());
