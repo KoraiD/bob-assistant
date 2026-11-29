@@ -22,6 +22,8 @@
   --text-muted: #9a95bd;
   --accent: #8affc1; /* ectoplasm */
   --accent-fg: #07130d;
+  --ghost-eye: #ffffff;
+  --ghost-blush: #ff7aa8;
   --accent-soft: rgba(138, 255, 193, 0.14);
   --accent-2: #ff9f5a; /* pumpkin */
   --accent-2-soft: rgba(255, 159, 90, 0.16);
@@ -49,6 +51,8 @@
   /* Darker than the dark theme's hues so text passes WCAG AA on white (tokens.test.ts). */
   --accent: #0f784f;
   --accent-fg: #ffffff;
+  --ghost-eye: #ffffff;
+  --ghost-blush: #ff7aa8;
   --accent-soft: rgba(15, 120, 79, 0.12);
   --accent-2: #a74c12;
   --accent-2-soft: rgba(167, 76, 18, 0.14);

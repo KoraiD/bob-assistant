@@ -5,6 +5,7 @@ import Foundation
 //   bob-native                  connect to the core at $BOB_SOCKET (started by the app)
 //   bob-native --version        print the protocol version
 //   bob-native --probe [secs]   compatibility spike: observe the focused field, print findings
+//   bob-native --transcribe ...  measurement tool for dictation models (see below)
 
 let args = Array(CommandLine.arguments.dropFirst())
 

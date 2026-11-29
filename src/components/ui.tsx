@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import type { ButtonHTMLAttributes, KeyboardEvent, ReactNode } from "react";
 
 /**
  * Mac-style building blocks (System Settings layout): grouped inset lists with hairline separators,
@@ -54,10 +54,28 @@ export function Row({ title, detail, children, htmlFor }: { title: ReactNode; de
 
 /** A segmented control (a radio group). */
 export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: { id: T; label: string }[]; onChange: (v: T) => void; label: string }) {
+  // Radio-group keyboard model: one tab stop on the selected option, arrow keys move and select (A11Y-01).
+  const move = (e: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+    if (step === 0) return;
+    e.preventDefault();
+    const next = (index + step + options.length) % options.length;
+    onChange(options[next].id);
+    (e.currentTarget.parentElement?.children[next] as HTMLElement | undefined)?.focus();
+  };
   return (
     <div role="radiogroup" aria-label={label} className="mac-segmented">
-      {options.map((o) => (
-        <button key={o.id} type="button" role="radio" aria-checked={value === o.id} className={value === o.id ? "on" : undefined} onClick={() => onChange(o.id)}>
+      {options.map((o, i) => (
+        <button
+          key={o.id}
+          type="button"
+          role="radio"
+          aria-checked={value === o.id}
+          tabIndex={value === o.id || (!options.some((x) => x.id === value) && i === 0) ? 0 : -1}
+          className={value === o.id ? "on" : undefined}
+          onClick={() => onChange(o.id)}
+          onKeyDown={(e) => move(e, i)}
+        >
           {o.label}
         </button>
       ))}

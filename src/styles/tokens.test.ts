@@ -82,6 +82,12 @@ describe("design tokens (UI-7, P1)", () => {
     }
   }
 
+  it("defines the ghost eye and blush colors in both themes (Q-14)", () => {
+    for (const t of Object.values(themes)) {
+      expect(t["ghost-eye"]).toMatch(/^#[0-9a-f]{6}$/i);
+      expect(t["ghost-blush"]).toMatch(/^#[0-9a-f]{6}$/i);
+    }
+  });
   it("contrast math matches known values", () => {
     expect(contrast(parseColor("#000000"), parseColor("#ffffff"))).toBeCloseTo(21, 5);
     expect(contrast(parseColor("#777777"), parseColor("#ffffff"))).toBeCloseTo(4.48, 2);

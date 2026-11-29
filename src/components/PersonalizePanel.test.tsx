@@ -58,6 +58,24 @@ describe("PersonalizePanel", () => {
     expect(invoke).toHaveBeenCalledWith("profile_save", { text: "Hi there" });
   });
 
+  it("brings back edits whose save failed while leaving the panel (Q-15)", async () => {
+    const base = invoke.getMockImplementation()!;
+    let failing = true;
+    invoke.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
+      if (cmd === "profile_save" && failing) throw new Error("disk full");
+      return base(cmd, args);
+    });
+    const first = render(<PersonalizePanel />);
+    const area = (await screen.findByLabelText("Profile (Markdown)")) as HTMLTextAreaElement;
+    await userEvent.type(area, "Draft");
+    first.unmount();
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("profile_save", { text: "Draft" }));
+    failing = false;
+    render(<PersonalizePanel />);
+    const again = (await screen.findByLabelText("Profile (Markdown)")) as HTMLTextAreaElement;
+    expect(again.value).toBe("Draft");
+    await waitFor(() => expect(view.profile).toBe("Draft"), { timeout: 2000 });
+  });
   it("edits, formats and saves the profile, and previews Markdown with emoji", async () => {
     render(<PersonalizePanel />);
     await userEvent.click(await screen.findByRole("button", { name: "Start from a template" }));

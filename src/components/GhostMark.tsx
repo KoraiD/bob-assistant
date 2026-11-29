@@ -84,7 +84,7 @@ export function GhostMark({ size = 64, float = false, interactive = false }: { s
       {[24, 40].map((cx) =>
         interactive ? (
           <g key={cx}>
-            <circle cx={cx} cy="28" r="4.6" fill="#ffffff" />
+            <circle cx={cx} cy="28" r="4.6" fill="var(--ghost-eye)" />
             <circle cx={cx + look.x} cy={28 + look.y} r="2.5" fill="var(--accent-fg)" data-testid="ghost-pupil" />
           </g>
         ) : (
@@ -112,8 +112,8 @@ export function GhostMark({ size = 64, float = false, interactive = false }: { s
       {eyes}
       {interactive && (
         <g className="ghost-blush" style={{ opacity: hover ? 0.55 : 0 }} aria-hidden>
-          <ellipse cx="19" cy="35" rx="3.2" ry="2" fill="#ff7aa8" />
-          <ellipse cx="45" cy="35" rx="3.2" ry="2" fill="#ff7aa8" />
+          <ellipse cx="19" cy="35" rx="3.2" ry="2" fill="var(--ghost-blush)" />
+          <ellipse cx="45" cy="35" rx="3.2" ry="2" fill="var(--ghost-blush)" />
         </g>
       )}
       {interactive && (bounce || line !== null) ? (

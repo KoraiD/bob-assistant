@@ -95,7 +95,6 @@ impl GhostSettings {
         self.quiet_apps.iter().any(|a| a.bundle_id == bundle_id)
     }
 
-    /// Add or remove an app from the quiet list. Bundle ids are unique in the list.
     /// Add or remove a quiet app. Bundle ids typed by hand are checked: letters, digits, `.`, `-` and `_`
     /// only, at most 255 characters; anything else is ignored. Names become one line of at most 80 chars.
     pub fn set_quiet(&mut self, bundle_id: &str, name: &str, quiet: bool) {
@@ -183,6 +182,8 @@ fn one_line(s: &str, max: usize) -> String {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+    use proptest::prelude::*;
     #[test]
     fn chip_offsets_are_clamped_checked_and_removed_at_zero() {
         let mut g = GhostSettings::default();
@@ -201,9 +202,6 @@ mod tests {
         let old: GhostSettings = serde_json::from_str(r#"{"enabled":true}"#).unwrap();
         assert!(old.chip_offsets.is_empty());
     }
-
-    use super::*;
-    use proptest::prelude::*;
 
     #[test]
     fn hand_typed_bundle_ids_are_checked() {

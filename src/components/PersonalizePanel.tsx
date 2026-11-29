@@ -477,12 +477,20 @@ const TOOLBAR: { format: Format; label: string; title: string }[] = [
   { format: "link", label: "🔗", title: "Link" },
 ];
 
+/** Profile text whose save failed on unmount; held in memory only, never written anywhere else. */
+let rescuedProfile: string | null = null;
 /** profile.md editor with a Markdown toolbar and a live preview (GitHub-flavored, :emoji: shortcodes). */
 function ProfileEditor({ view, onSaved }: { view: ContextView; onSaved: () => Promise<void> }) {
-  const [text, setText] = useState(view.profile);
+  // Q-15: edits whose save failed while leaving the panel come back, unsaved, on the next visit.
+  const [rescued] = useState(() => {
+    const r = rescuedProfile !== null && rescuedProfile !== view.profile ? rescuedProfile : null;
+    rescuedProfile = null;
+    return r;
+  });
+  const [text, setText] = useState(rescued ?? view.profile);
   const [saved, setSaved] = useState(view.profile);
   const [mode, setMode] = useState<"edit" | "preview">("edit");
-  const [status, setStatus] = useState<string | null>(null);
+  const [status, setStatus] = useState<string | null>(rescued === null ? null : "Your last edits were not saved. Saving again…");
   const area = useRef<HTMLTextAreaElement>(null);
 
   // Pick up edits made outside BOB, unless the user has unsaved changes here.
@@ -530,7 +538,12 @@ function ProfileEditor({ view, onSaved }: { view: ContextView; onSaved: () => Pr
   useEffect(
     () => () => {
       const l = latest.current;
-      if (l.dirty && !l.tooLong) void contextApi.saveProfile(l.text).catch(() => {});
+      if (l.dirty && !l.tooLong) {
+        rescuedProfile = null;
+        contextApi.saveProfile(l.text).catch(() => {
+          rescuedProfile = l.text;
+        });
+      }
     },
     [],
   );

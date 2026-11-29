@@ -359,7 +359,7 @@ public final class HelperRuntime: @unchecked Sendable {
         }
     }
 
-        // MARK: Selection Actions
+    // MARK: Selection Actions
 
     /// `action`: the custom action whose own shortcut was pressed (it runs without the menu).
     private func selectionHotkey(action: Int? = nil) {
