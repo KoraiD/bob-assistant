@@ -36,7 +36,6 @@ pub const GHOST_MEMORY_PHRASES: usize = 12;
 pub const GHOST_SCREEN_CHARS: usize = 600;
 /// Chat budgets (Selection Actions, Dictation cleanup).
 pub const CHAT_PROFILE_CHARS: usize = 6000;
-pub const CHAT_AFTER_CHARS: usize = 400;
 pub const CHAT_SCREEN_CHARS: usize = 3000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -541,12 +540,8 @@ impl ContextHub {
             if let Some(t) = &v.window_title {
                 place.push(format!("Window: {}", one_line(t, 200)));
             }
-            if !v.after_caret.trim().is_empty() {
-                place.push(format!(
-                    "Text after the cursor: {}",
-                    one_line(&v.after_caret, CHAT_AFTER_CHARS)
-                ));
-            }
+            // No text after the cursor: in rewrites and cleanups the default model answered with it instead of
+            // the user's text (8 of 12 Fix grammar runs, code review SEC-16). Ghost Text keeps it (gap filling).
             if !place.is_empty() {
                 out.push_str("\n\n## Where the user is writing\n");
                 out.push_str(&place.join("\n"));
@@ -892,7 +887,10 @@ mod tests {
         let shared = h.chat_system("Fix the grammar.", true);
         assert!(shared.contains("## About the user"));
         assert!(shared.contains("Window: Re: Dinner on Friday"));
-        assert!(shared.contains("Text after the cursor: Best, Renée"));
+        // Code review SEC-16: the text after the cursor never goes into rewrites and cleanups (the default
+        // model answered with it instead of the user's text).
+        assert!(!shared.contains("Text after the cursor"));
+        assert!(!shared.contains("Best, Renée"));
     }
 
     #[test]

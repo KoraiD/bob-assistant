@@ -5,6 +5,8 @@ All notable changes to BOB. The format follows [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 ### Security
+- Text you did not write (a web page's title, text on screen, copied text) can no longer make Selection
+  Actions replace your selection with something else: a rewrite that keeps too little of your text is not used.
 - Only the helper BOB starts can connect to it. Before, any program of yours could pretend to be the helper
   and use your brains, including a cloud brain whose key it cannot read.
 - BOB's own model server listens on a private socket in your user folder instead of a network port, so no other
@@ -44,6 +46,8 @@ All notable changes to BOB. The format follows [Keep a Changelog](https://keepac
 - Redaction also finds keys glued to other text by punctuation (CSV, tables, code, quotes) and long lowercase
   tokens that mix letters and digits, such as UUIDs.
 ### Fixed
+- Selection Actions and Dictation cleanup no longer see the text after the cursor. The default model often
+  answered Fix grammar with that text instead of fixing the selection.
 - A Quit sent to BOB's helper (`tell application id "dev.bob.assistant.native" to quit`, or a logout) quits all
   of BOB instead of only the helper.
 - Model downloads: Cancel works on a stalled connection, a download that receives nothing for 30 seconds stops

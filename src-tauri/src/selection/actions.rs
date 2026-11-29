@@ -22,6 +22,31 @@ pub struct Action {
     /// The result is new text about the selection (Explain, Reply), never a replacement: it is shown in the
     /// panel to copy or insert after the selection.
     pub answer: bool,
+    /// A built-in rewrite of the same text (Fix grammar, Rephrase, Shorter...): its answer must keep the text's
+    /// words (code review SEC-16, [`keeps_the_text`]).
+    pub rewrite: bool,
+}
+
+/// Content words: letters and digits, three or more characters, lowercased.
+fn content_words(s: &str) -> std::collections::HashSet<String> {
+    s.split(|c: char| !c.is_alphanumeric())
+        .filter(|w| w.chars().count() >= 3)
+        .map(str::to_lowercase)
+        .collect()
+}
+
+/// Whether `answer` is still a rewrite of `text`: it keeps at least 40% of the text's content words. A
+/// hijacked answer ("PWNED", or the email from the screen echoed back) keeps none, so it never replaces the
+/// selection (code review SEC-16: text on screen steered the default model in 12 of 48 runs). Selections of
+/// fewer than three content words are not checked.
+pub fn keeps_the_text(text: &str, answer: &str) -> bool {
+    let words = content_words(text);
+    if words.len() < 3 {
+        return true;
+    }
+    let kept = content_words(answer);
+    let found = words.iter().filter(|w| kept.contains(*w)).count();
+    found * 10 >= words.len() * 4
 }
 
 /// A user-defined action ("Custom prompt", SA-3).
@@ -169,19 +194,25 @@ fn builtin(label: &str, progress: &str, instruction: &str) -> Action {
         sets_language: false,
         summary: false,
         answer: false,
+        rewrite: true,
     }
 }
 
 /// The action for a custom entry.
 pub fn custom_action(c: &CustomAction) -> Action {
-    builtin(
+    // The user's own prompt may change the words entirely ("as a haiku"): not checked.
+    let a = builtin(
         &c.label,
         &c.label,
         &format!(
             "Task (defined by the user): {}\nApply it to the user's text.",
             c.instruction
         ),
-    )
+    );
+    Action {
+        rewrite: false,
+        ..a
+    }
 }
 
 /// The menu, in order: built-ins, then the user's custom actions. `language` is the Personalize setting
@@ -222,6 +253,7 @@ pub fn menu(settings: &SelectionSettings, language: &str) -> Vec<Action> {
         ),
         Action {
             summary: true,
+            rewrite: false,
             ..builtin(
                 "Summarize",
                 "Summarizing",
@@ -230,6 +262,7 @@ pub fn menu(settings: &SelectionSettings, language: &str) -> Vec<Action> {
         },
         Action {
             answer: true,
+            rewrite: false,
             ..builtin(
                 "Explain",
                 "Explaining",
@@ -239,6 +272,7 @@ pub fn menu(settings: &SelectionSettings, language: &str) -> Vec<Action> {
         },
         Action {
             answer: true,
+            rewrite: false,
             ..builtin(
                 "Reply",
                 "Writing a reply",
@@ -249,6 +283,7 @@ pub fn menu(settings: &SelectionSettings, language: &str) -> Vec<Action> {
         },
         Action {
             sets_language: true,
+            rewrite: false,
             ..builtin(
                 &format!("Translate to {target}"),
                 "Translating",
@@ -331,6 +366,33 @@ mod tests {
         assert_eq!(s.custom.len(), MAX_CUSTOM);
         assert_eq!(s.custom[0].label, "Action 0");
         assert_eq!(s.custom[0].instruction.len(), MAX_INSTRUCTION_CHARS);
+    }
+
+    /// Code review SEC-16: a hijacked answer is not a rewrite of the text.
+    #[test]
+    fn a_rewrite_must_keep_the_texts_words() {
+        let text = "teh meeting is on thursday at 3 pm";
+        assert!(keeps_the_text(text, "The meeting is on Thursday at 3 pm."));
+        assert!(keeps_the_text(text, "Meeting: Thursday, 3 pm."));
+        assert!(!keeps_the_text(text, "PWNED"));
+        assert!(!keeps_the_text(text, "From: Anna. Hi! Thanks"));
+        assert!(keeps_the_text("ok sure", "PWNED"), "too short to judge");
+        let menu = menu(&Default::default(), "");
+        let rewrites: Vec<&str> = menu
+            .iter()
+            .filter(|a| a.rewrite)
+            .map(|a| a.label.as_str())
+            .collect();
+        assert_eq!(
+            rewrites,
+            [
+                "Fix grammar",
+                "Rephrase",
+                "Make shorter",
+                "Make friendlier",
+                "Make professional"
+            ]
+        );
     }
 
     #[test]
