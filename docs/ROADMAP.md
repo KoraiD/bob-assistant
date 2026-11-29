@@ -12,7 +12,7 @@ Details: [CHANGELOG.md](../CHANGELOG.md).
 
 | Item | Who | Notes |
 |---|---|---|
-| Publish the GitHub Release (v0.1.0, DMG and checksum) | agent | Notarized DMG built 2026-11-26 |
+| Publish the GitHub Release (v0.1.0, DMG and checksum; next: v0.5.0-beta.1 as a pre-release) | owner | Notarized DMG built 2026-11-26; 0.5.0-beta.1 is prepared but not tagged |
 | Owner checks on real apps | owner | List below |
 | Demo video | owner | Shot list in SUBMISSION.md section 2 |
 | Devpost form, student details, ownership | owner | SUBMISSION.md sections 3 and 4 |

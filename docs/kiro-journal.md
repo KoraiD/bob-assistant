@@ -251,3 +251,7 @@ what worked, what did not, IDE vs CLI observations, spec vs vibe-coding comparis
   that menu rows were drawn at the top of each row. The recorder captures only its own TextEdit window, never the
   whole screen.
 
+
+## 2026-11-29: Release 0.5.0 beta prepared
+- Task 20 added an update check (opens the release page, never downloads) and Settings > Shortcuts for every key,
+  including the Ghost Text keys. The version is 0.5.0-beta.1; the owner tags and publishes it as a pre-release.

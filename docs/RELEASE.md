@@ -40,6 +40,9 @@ spctl -a -vvv -t exec "/Volumes/BOB <version>/BOB.app"                 # "Notari
 ```
 
 Publish on GitHub: a release named `v<version>` with the DMG, the `.sha256` file and the notes from CHANGELOG.md.
+For a beta such as `0.5.0-beta.1`: tag `v0.5.0-beta.1` and tick "Set as a pre-release" so the update check treats it
+as a pre-release (a stable build never offers one). The DMG is `BOB-0.5.0-beta.1-arm64.dmg`, named from `tauri.conf.json`.
+The owner tags and publishes; agents never do.
 Start with a draft release, check the download on a second Mac or user account, then publish.
 
 ## Verified (2026-11-26, v0.1.0)

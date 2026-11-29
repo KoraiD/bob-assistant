@@ -24,10 +24,11 @@ export const CAPABILITIES = [
   { id: "dictation", title: "Voice Dictation", blurb: "Speak and BOB types it at the cursor. Recognized on this Mac.", how: (e: ShortcutEntry[] | null) => howText("dictation", e) },
 ] as const;
 
-/** Footer text: "BOB 0.1.0 · macos aarch64", or a plain preview label outside the app. */
+/** Footer text: "BOB 0.5.0 · macos aarch64" (plus " · beta" for a pre-release), or a plain preview label outside the app. */
 export function formatBuild(info: AppInfo): string {
   if (info.platform === "browser") return "Browser preview";
-  return `BOB ${info.version} · ${info.platform} ${info.arch}`;
+  const beta = info.version.includes("-") ? " · beta" : "";
+  return `BOB ${info.version} · ${info.platform} ${info.arch}${beta}`;
 }
 
 export type Panel = "overview" | "ghost" | "selection" | "dictation" | "brains" | "personalize" | "stats" | "settings";

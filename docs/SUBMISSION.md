@@ -11,7 +11,7 @@ change.
 | 1 | Public GitHub repository with all source, assets and instructions | Done: https://github.com/KoraiD/bob-assistant |
 | 2 | Open source license detected by GitHub (About section) | Done: MIT |
 | 3 | `/.kiro` at the root, never in `.gitignore` | Done; checked by a hook and by CI |
-| 4 | URL to the working app | **Open**: publish the GitHub Release with the DMG ([RELEASE.md](RELEASE.md)) |
+| 4 | URL to the working app | **Open**: publish the GitHub Release with the DMG (version 0.5.0-beta.1, marked as a pre-release) ([RELEASE.md](RELEASE.md)) |
 | 5 | Text description of features and functionality | Draft below (section 5) |
 | 6 | Demo video, under 3 minutes, public on YouTube | **Open**: guide in section 2 |
 | 7 | Write-up of how Kiro was used | Done: [KIRO.md](KIRO.md). Add CLI, Web or Crew use if any |

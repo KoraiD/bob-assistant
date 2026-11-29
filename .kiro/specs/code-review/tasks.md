@@ -19,7 +19,8 @@
 - [x] 17. Batch F: code quality and UI (_Q-01 to Q-15 except Q-05, A11Y-01, SUP-01_). Q-05 goes to task 18, UI-01 to task 20.
 - [x] 18. CI gates (_CI-01 to CI-04, Q-07_): actions pinned by commit, `cargo deny`, ESLint, SwiftLint config, timeouts
 - [x] 19. Docs consolidation (_DOC-02, DOC-03, SUP-02, SUP-03, L-01_): no duplication, no stale claims, plain style
-- [ ] 20. Release 0.5.0 beta: version bump, update check (GitHub releases; compare and open the page, never download), shortcut remapping and disabling in Settings
+- [x] 20. Release 0.5.0 beta: version bump, update check (GitHub releases; compare and open the page, never download), shortcut remapping and disabling in Settings
   - [x] Shortcut backend (FEAT-002): protocol 6, `shortcuts.rs` (list, validate, set, reset), Ghost keys in the key tap, Selection and Dictation hotkeys optional; the Shortcuts UI is next
   - [x] Shortcuts UI (FEAT-003): Settings > Shortcuts (list, record, turn off, reset), Overview text from the saved shortcuts (UI-01), the older pickers show Off
   - [x] Update check: `update_check.rs` (semver compare, same-host redirects, 8 s timeout, 512 KiB cap), Settings > Updates, opt-in daily check, PRIVACY section
+  - [x] Release prep (FEAT-004): version 0.5.0-beta.1 in Cargo, npm and Tauri config, beta mark in the footer, CHANGELOG, README, RELEASE, SUBMISSION and ROADMAP; no tag, no release

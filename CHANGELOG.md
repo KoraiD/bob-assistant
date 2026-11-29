@@ -4,9 +4,18 @@ All notable changes to BOB. The format follows [Keep a Changelog](https://keepac
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [0.5.0-beta.1] - 2026-11-29
+A beta (pre-release) build.
+### Added
+- Check for updates: a button in Settings (Updates) asks GitHub for the newest release and opens its page. It never
+  downloads anything. An optional daily check is off by default; with it off BOB makes no request.
+- Settings > Shortcuts: change or turn off every BOB shortcut, including the Ghost Text keys (accept word, accept
+  all, dismiss). BOB refuses combinations macOS uses and keys that would steal normal typing.
+- The Overview shows your real shortcuts instead of the defaults.
 ### Changed
+- The Selection and Dictation shortcuts can be turned off.
 - The app bundle now carries the full license texts of every component it ships (`THIRD_PARTY_LICENSES.txt`).
-### Changed
 - Language model downloads are pinned to a fixed revision, so a changed upstream file cannot be swapped in.
 - A settings file that cannot be read is kept aside as a `.corrupt` copy instead of being overwritten.
 - Swift code is checked by SwiftLint in strict mode.

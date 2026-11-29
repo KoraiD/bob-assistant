@@ -33,6 +33,9 @@ specs, steering, hooks and agents used to build it; [docs/KIRO.md](docs/KIRO.md)
 
 Requirements: macOS 14 or later on Apple Silicon. 16 GB of memory is recommended for the default models.
 
+BOB 0.5.0-beta.1 is a pre-release (beta). Settings > Updates can check GitHub for a newer release and opens its
+page; it never downloads anything, and the automatic daily check is off by default.
+
 1. Download `BOB-<version>-arm64.dmg` from [Releases](https://github.com/KoraiD/bob-assistant/releases) and check
    its SHA-256 against the `.sha256` file.
 2. Drag BOB to Applications and open it. The release is signed with a Developer ID and notarized by Apple, so
