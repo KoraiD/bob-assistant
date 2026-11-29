@@ -32,6 +32,12 @@ afterEach(() => {
 });
 
 describe("SelectionCard", () => {
+  it("says Off and points to Settings > Shortcuts when the hotkey is off", async () => {
+    view = { ...view, settings: { ...view.settings, hotkey: null } };
+    render(<SelectionCard />);
+    expect(await screen.findByTestId("selection-summary")).toHaveTextContent("The hotkey is off. Turn it on in Settings > Shortcuts.");
+    expect(screen.getByLabelText("Selection Actions hotkey")).toHaveValue("off");
+  });
   it("shows the hotkey, the actions, usage and the last problem", async () => {
     render(<SelectionCard />);
     expect(await screen.findByTestId("selection-summary")).toHaveTextContent("⌘⇧J");

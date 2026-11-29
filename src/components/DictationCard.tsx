@@ -15,6 +15,7 @@ import {
   type Replacement,
 } from "../lib/dictation";
 import { hotkeyPreset } from "../lib/selection";
+import { formatHotkey } from "../lib/shortcuts";
 import { useTauriEvent } from "../lib/useTauriEvent";
 import { Button, Group, Row, Toggle } from "./ui";
 
@@ -67,6 +68,7 @@ export function DictationCard() {
 
   const s = view.settings;
   const preset = presetFor(s.hotkey) ?? hotkeyPreset(s.hotkey);
+  const hotkeyLabel = preset?.label ?? (s.hotkey ? formatHotkey(s.hotkey) : "Off");
   const save = async (patch: Partial<DictationSettings>) => {
     try {
       setError(null);
@@ -88,7 +90,8 @@ export function DictationCard() {
     </select>
   );
   const hotkeys = DICTATION_HOTKEYS.map((h) => ({ value: h.id, label: h.label }));
-  if (!presetFor(s.hotkey)) hotkeys.push({ value: "custom", label: "Custom" });
+  if (!s.hotkey) hotkeys.push({ value: "off", label: "Off" });
+  else if (!presetFor(s.hotkey)) hotkeys.push({ value: "custom", label: "Custom" });
   const unload = UNLOAD_CHOICES.map((c) => ({ value: c.minutes, label: c.label }));
   if (!UNLOAD_CHOICES.some((c) => c.minutes === s.unload_after_min)) unload.push({ value: s.unload_after_min, label: `After ${s.unload_after_min} idle minutes` });
 
@@ -98,11 +101,11 @@ export function DictationCard() {
         label="Voice Dictation"
         footer="Speech is recognized on this Mac by whisper.cpp. Audio is never saved or sent anywhere, and BOB never types into password fields."
       >
-        <Row title="Voice Dictation" detail={<span data-testid="dictation-summary">{dictationSummary(view, preset?.label ?? "your hotkey")}</span>}>
+        <Row title="Voice Dictation" detail={<span data-testid="dictation-summary">{dictationSummary(view, hotkeyLabel)}</span>}>
           <Toggle label="Voice Dictation" on={s.enabled} onChange={(v) => void save({ enabled: v })} />
         </Row>
-        <Row title="Hotkey">
-          {select("Dictation hotkey", presetFor(s.hotkey)?.id ?? "custom", (v) => {
+        <Row title="Hotkey" detail={s.hotkey ? undefined : "Off. Turn it on in Settings > Shortcuts."}>
+          {select("Dictation hotkey", s.hotkey ? (presetFor(s.hotkey)?.id ?? "custom") : "off", (v) => {
             const p = DICTATION_HOTKEYS.find((h) => h.id === v);
             if (p) void save({ hotkey: p.hotkey });
           }, hotkeys)}
@@ -183,7 +186,7 @@ export function DictationCard() {
         label="Words"
         footer={
           <span data-testid="voice-edit-hint">
-            Voice edit: select text, then hold {preset?.label ?? "the hotkey"} and say what to change, for example “make this friendlier” or “translate to German”. It uses the Selection Actions brain.
+            Voice edit: select text, then hold {s.hotkey ? hotkeyLabel : "the hotkey"} and say what to change, for example “make this friendlier” or “translate to German”. It uses the Selection Actions brain.
           </span>
         }
       >

@@ -18,6 +18,7 @@ import { updateLabel, updatesApi, type UpdateStatus } from "../lib/updates";
 import { THEMES, type Theme } from "../lib/theme";
 import { useTauriEvent } from "../lib/useTauriEvent";
 import { GhostMark } from "./GhostMark";
+import { ShortcutsCard } from "./ShortcutsCard";
 import { Button, Group, Row, Segmented, Toggle } from "./ui";
 
 const muted = { color: "var(--text-muted)" } as const;
@@ -115,25 +116,14 @@ export function SettingsPanel({ build, theme, onTheme, onTour }: { build: string
       {general && <AgentsGroup general={general} run={run} />}
       {general && <LogsGroup general={general} run={run} />}
 
+      <ShortcutsCard />
       <Group title="Keyboard">
-        <Row title="Accept a word, everything, or dismiss" detail="While a suggestion is visible">
-          <span style={muted}>
-            <kbd>Tab</kbd> · <kbd>⇧Tab</kbd> · <kbd>Esc</kbd>
-          </span>
-        </Row>
-        <Row title="Selection Actions" detail="Change it in Selection Actions">
-          <kbd>⌘⇧J</kbd>
-        </Row>
-        <Row title="Voice Dictation" detail="Hold, or tap to start and tap again to stop">
-          <kbd>⌥Space</kbd>
-        </Row>
         <Row title="Switch panels · Settings">
           <span style={muted}>
             <kbd>⌘1</kbd> to <kbd>⌘8</kbd> · <kbd>⌘,</kbd>
           </span>
         </Row>
       </Group>
-
       <Group title="Help">
         <Row title="Welcome tour" detail="Permissions, models and a cheat sheet, step by step.">
           <Button onClick={onTour}>Show the welcome tour</Button>

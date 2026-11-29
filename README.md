@@ -11,6 +11,7 @@ Mac by default (llama.cpp and whisper.cpp). You can also connect Ollama, LM Stud
 | **Ghost Text** | Suggests the next words at your cursor. `Tab` takes a word, `⇧Tab` takes the rest, `Esc` dismisses. Fixes typos, fills gaps inside a sentence, and stays out of the way of an app's own lists (Slack `@mentions`). |
 | **Selection Actions** | Select text, press `⌘⇧J`, and fix, rephrase, shorten, summarize, translate or run your own action (with its own shortcut if you like). The result replaces the selection; `⌘Z` undoes it. Explain and Reply show an answer to copy or insert instead. |
 | **Voice Dictation** | Hold `⌥Space` (or tap it), speak, and the text appears at the cursor. Speak over a selection to edit it. Recognized on your Mac. |
+| **Shortcuts** | Every key above can be changed or turned off in Settings > Shortcuts. BOB refuses combinations macOS uses and keys that would steal normal typing. |
 | **AI agents (MCP)** | Kiro and other MCP clients can use BOB's models and your writing style. Off by default. See [docs/MCP.md](docs/MCP.md). |
 
 ## See it

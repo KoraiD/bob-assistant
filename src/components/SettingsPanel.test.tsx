@@ -45,6 +45,8 @@ beforeEach(() => {
       case "general_set_log_level":
         general = { ...general, log_level: args!.level as GeneralView["log_level"] };
         return undefined;
+      case "shortcuts_get":
+        return [{ id: "ghost.accept_word", label: "Accept next word", group: "Ghost Text", hotkey: { key_code: 48, modifiers: [] }, default: { key_code: 48, modifiers: [] }, fixed: false }];
       case "audit_recent":
         return args!.prefix === "data."
           ? [{ at: 1764000000000, kind: "data.sent", detail: { feature: "selection", brain: "openai", cloud: true, chars: 420, personal_context: false } }]
@@ -77,6 +79,12 @@ describe("SettingsPanel", () => {
     expect(await screen.findByTestId("mcp-snippet")).toHaveTextContent("/Applications/BOB.app/Contents/MacOS/bob-mcp");
   });
 
+  it("has a Shortcuts section listing the shortcuts", async () => {
+    render(panel());
+    expect(await screen.findByText("Accept next word")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Shortcuts" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Change Accept next word" })).toBeInTheDocument();
+  });
   it("changes the log level, shows log lines and filters the activity list", async () => {
     render(panel());
     await userEvent.selectOptions(await screen.findByLabelText("Log detail level"), "debug");

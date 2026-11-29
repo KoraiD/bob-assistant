@@ -56,6 +56,48 @@ async function audit(container: HTMLElement) {
   return r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);
 }
 
+describe("Overview shortcuts (UI-01)", () => {
+  const LABELS: Record<string, [string, string]> = {
+    "ghost.accept_word": ["Accept next word", "Ghost Text"],
+    "selection.menu": ["Open the actions menu", "Selection Actions"],
+    "dictation.hold": ["Hold to dictate", "Voice Dictation"],
+  };
+  const entry = (id: string, hotkey: { key_code: number; modifiers: string[] } | null) => ({ id, label: LABELS[id][0], group: LABELS[id][1], hotkey, default: hotkey, fixed: false });
+  const tauri = () => ((window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {});
+  it("shows the saved shortcuts and follows a change made in Settings > Shortcuts", async () => {
+    tauri();
+    let saved = [
+      entry("ghost.accept_word", { key_code: 48, modifiers: [] }),
+      entry("selection.menu", { key_code: 38, modifiers: ["cmd", "shift"] }),
+      entry("dictation.hold", { key_code: 49, modifiers: ["option"] }),
+    ];
+    invoke.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
+      if (cmd === "shortcuts_get") return saved;
+      if (cmd === "shortcuts_set") {
+        saved = saved.map((x) => (x.id === args!.id ? { ...x, hotkey: args!.hotkey as typeof x.hotkey } : x));
+        return saved;
+      }
+      return ({ ...DEFAULTS } as Record<string, unknown>)[cmd];
+    });
+    const user = userEvent.setup();
+    render(<App />);
+    expect(await within(screen.getByTestId("capability-selection")).findByText("Select, then ⌘⇧J")).toBeInTheDocument();
+    expect(within(screen.getByTestId("capability-ghost")).getByText("Pause, then ⇥")).toBeInTheDocument();
+    expect(within(screen.getByTestId("capability-dictation")).getByText("Hold ⌥Space")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Settings/ }));
+    await user.click(await screen.findByRole("button", { name: "Turn off Hold to dictate" }));
+    await user.click(await screen.findByRole("button", { name: "Change Open the actions menu" }));
+    act(() => void fireEvent.keyDown(window, { code: "KeyE", metaKey: true, shiftKey: true }));
+    await within(screen.getByTestId("shortcut-selection.menu")).findByText("⌘⇧E");
+    await user.click(screen.getByRole("button", { name: /Overview/ }));
+    expect(await within(screen.getByTestId("capability-selection")).findByText("Select, then ⌘⇧E")).toBeInTheDocument();
+    expect(within(screen.getByTestId("capability-dictation")).getByText("Shortcut off")).toBeInTheDocument();
+  });
+  it("shows the defaults in the browser preview", () => {
+    render(<App />);
+    expect(within(screen.getByTestId("capability-dictation")).getByText("Hold ⌥Space")).toBeInTheDocument();
+  });
+});
 describe("App shell", () => {
   it("renders BOB and all three capabilities in priority order", () => {
     render(<App />);

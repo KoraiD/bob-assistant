@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { isTauri } from "../lib/appInfo";
+import { formatHotkey } from "../lib/shortcuts";
 import { Group, Row, Toggle } from "./ui";
 import { ACTION_HOTKEYS, actionHotkeyPreset, HOTKEYS, hotkeyPreset, MAX_CUSTOM, selectionApi, validCustom, type CustomAction, type SelectionView } from "../lib/selection";
 
@@ -60,15 +61,22 @@ export function SelectionCard() {
         label="Selection Actions"
         footer={
           <span data-testid="selection-summary">
-            Select text in any app and press <kbd>{preset?.label ?? "your hotkey"}</kbd>. Choose with ↑↓ and ⏎; the result replaces the selection, and ⌘Z undoes it. Explain and Reply show their answer to copy or insert instead.
+            {view.settings.hotkey ? (
+              <>
+                Select text in any app and press <kbd>{preset?.label ?? formatHotkey(view.settings.hotkey)}</kbd>.
+              </>
+            ) : (
+              <>The hotkey is off. Turn it on in Settings &gt; Shortcuts.</>
+            )}{" "}
+            Choose with ↑↓ and ⏎; the result replaces the selection, and ⌘Z undoes it. Explain and Reply show their answer to copy or insert instead.
           </span>
         }
       >
-        <Row title="Hotkey" htmlFor="selection-hotkey">
+        <Row title="Hotkey" htmlFor="selection-hotkey" detail={view.settings.hotkey ? undefined : "Off. Turn it on in Settings > Shortcuts."}>
           <select
             id="selection-hotkey"
             aria-label="Selection Actions hotkey"
-            value={preset?.id ?? "custom"}
+            value={preset?.id ?? (view.settings.hotkey ? "custom" : "off")}
             onChange={(e) => {
               const p = HOTKEYS.find((h) => h.id === e.currentTarget.value);
               if (p) void save({ hotkey: p.hotkey });
@@ -80,7 +88,8 @@ export function SelectionCard() {
                 {h.label}
               </option>
             ))}
-            {!preset && <option value="custom">Custom</option>}
+            {!preset && view.settings.hotkey && <option value="custom">Custom</option>}
+            {!view.settings.hotkey && <option value="off">Off</option>}
           </select>
         </Row>
         <Row title="Preview before replacing" detail="The result shows in the panel first: ⏎ replaces it, Copy keeps your text, Esc discards.">

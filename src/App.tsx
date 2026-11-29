@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { BrainPanel } from "./components/BrainPanel";
 import { DictationCard } from "./components/DictationCard";
 import { GhostCard } from "./components/GhostCard";
@@ -12,15 +12,16 @@ import { StatsPanel } from "./components/StatsPanel";
 import { BROWSER_APP_INFO, getAppInfo, isTauri, type AppInfo } from "./lib/appInfo";
 import { generalApi, OPEN_PANEL_EVENT, pauseLabel, SHELL_EVENT, type PauseView } from "./lib/general";
 import { useOrb } from "./lib/orb";
+import { howText, shortcutsApi, type ShortcutEntry } from "./lib/shortcuts";
 import { useTauriEvent } from "./lib/useTauriEvent";
 import { useTheme } from "./lib/theme";
 import { Icon } from "./components/ui";
 
 /** The three capabilities, in priority order (see .kiro/steering/product.md). */
 export const CAPABILITIES = [
-  { id: "ghost", title: "Ghost Text", blurb: "Suggests the next words where you type, in any app.", how: "Pause, then Tab" },
-  { id: "selection", title: "Selection Actions", blurb: "Rewrite selected text in place: fix, shorten, translate.", how: "Select, then ⌘⇧J" },
-  { id: "dictation", title: "Voice Dictation", blurb: "Speak and BOB types it at the cursor. Recognized on this Mac.", how: "Hold ⌥Space" },
+  { id: "ghost", title: "Ghost Text", blurb: "Suggests the next words where you type, in any app.", how: (e: ShortcutEntry[] | null) => howText("ghost", e) },
+  { id: "selection", title: "Selection Actions", blurb: "Rewrite selected text in place: fix, shorten, translate.", how: (e: ShortcutEntry[] | null) => howText("selection", e) },
+  { id: "dictation", title: "Voice Dictation", blurb: "Speak and BOB types it at the cursor. Recognized on this Mac.", how: (e: ShortcutEntry[] | null) => howText("dictation", e) },
 ] as const;
 
 /** Footer text: "BOB 0.1.0 · macos aarch64", or a plain preview label outside the app. */
@@ -44,6 +45,17 @@ export const PANELS: { id: Panel; label: string }[] = [
 ];
 
 function Overview({ go }: { go: (p: Panel) => void }) {
+  // UI-01: the "how" text comes from the saved shortcuts (null outside the app: the preview defaults).
+  const [shortcuts, setShortcuts] = useState<ShortcutEntry[] | null>(null);
+  const refresh = useCallback(() => {
+    if (isTauri()) void shortcutsApi.get().then(setShortcuts).catch(() => {});
+  }, []);
+  useEffect(() => {
+    refresh();
+    const t = setInterval(refresh, 3000);
+    return () => clearInterval(t);
+  }, [refresh]);
+  useTauriEvent(SHELL_EVENT, refresh);
   return (
     <>
       <section aria-label="Capabilities" className="mac-group-body panel-in">
@@ -55,7 +67,7 @@ function Overview({ go }: { go: (p: Panel) => void }) {
             <div className="min-w-0 flex-1">
               <h3 className="mac-row-title font-medium">{c.title}</h3>
               <p className="mac-row-detail">
-                {c.blurb} <kbd className="ml-1">{c.how}</kbd>
+                {c.blurb} <kbd className="ml-1">{c.how(shortcuts)}</kbd>
               </p>
             </div>
             <button type="button" onClick={() => go(c.id)} className="mac-button" aria-label={`Open ${c.title}`}>

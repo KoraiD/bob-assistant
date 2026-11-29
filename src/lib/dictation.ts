@@ -98,6 +98,7 @@ export function dictationSummary(v: DictationView, hotkeyLabel: string): string 
   if (v.stats.model_error) return `The speech model did not load: ${v.stats.model_error}`;
   if (v.stats.idle_unloaded) return `Resting to save memory. Press ${hotkeyLabel} and BOB loads the model again.`;
   if (!v.stats.model_loaded) return "Loading the speech model...";
+  if (!v.settings.hotkey) return "The hotkey is off. Turn it on in Settings > Shortcuts.";
   return v.settings.tap_to_toggle
     ? `Hold ${hotkeyLabel} and speak, or tap it to start and tap again to stop. Text appears at your cursor.`
     : `Hold ${hotkeyLabel}, speak, release. Text appears at your cursor.`;
