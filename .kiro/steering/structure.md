@@ -10,7 +10,7 @@ src/              React/TS UI (components/, lib/, styles/)
 src-tauri/        Rust core (src/, capabilities/, icons/, tauri.conf.json)
 native/bob-native Swift helper (Sources/BobNativeCore, Sources/bob-native, Tests/)
 scripts/          check-kiro.sh, gen-icon.py, later: fetch-models, build-sidecars, bench
-docs/             ARCHITECTURE, PRIVACY, PERFORMANCE, KIRO, COMPATIBILITY, DESIGN, SUBMISSION, kiro-journal
+docs/             ARCHITECTURE, PRIVACY, PERFORMANCE, KIRO, COMPATIBILITY, DESIGN, kiro-journal
 assets/           Source artwork (bob-icon.png)
 .github/          CI workflows
 ```

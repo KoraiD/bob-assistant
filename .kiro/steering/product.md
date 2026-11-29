@@ -32,4 +32,4 @@ stitched into one app. Secondary strengths: haunted UI (Costume Contest flavor),
 - Public GitHub repo, MIT license detectable, `/.kiro` committed and never in any `.gitignore`.
 - Demo video under 3 minutes, shown on the build machine; no copyrighted music or third-party trademarks.
 - Write-up of how Kiro was used (see `docs/KIRO.md`).
-- Deadline: **Dec 4, 2026, 2:00 PM PT**. Full checklist: `docs/SUBMISSION.md`.
+- Deadline: **Dec 4, 2026, 2:00 PM PT**.

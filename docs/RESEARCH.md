@@ -49,7 +49,5 @@ Summarized from product pages, reviews and user forums. All wording here is para
 - **Language and typography preferences:** UK vs US English and straight vs curly quotes appear among Cotypist's
   personalization settings ([review](https://chrischinchilla.com/blog/2025/cotypist-ai-autocomplete-macos-review/)).
 
-## Proposals
-The proposal table and the status of each one are in [ROADMAP.md](ROADMAP.md).
 
 *Content was rephrased for compliance with licensing restrictions.*

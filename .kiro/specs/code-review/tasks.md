@@ -23,4 +23,4 @@
   - [x] Shortcut backend (FEAT-002): protocol 6, `shortcuts.rs` (list, validate, set, reset), Ghost keys in the key tap, Selection and Dictation hotkeys optional; the Shortcuts UI is next
   - [x] Shortcuts UI (FEAT-003): Settings > Shortcuts (list, record, turn off, reset), Overview text from the saved shortcuts (UI-01), the older pickers show Off
   - [x] Update check: `update_check.rs` (semver compare, same-host redirects, 8 s timeout, 512 KiB cap), Settings > Updates, opt-in daily check, PRIVACY section
-  - [x] Release prep (FEAT-004): version 0.5.0-beta.1 in Cargo, npm and Tauri config, beta mark in the footer, CHANGELOG, README, RELEASE, SUBMISSION and ROADMAP; no tag, no release
+  - [x] Release prep (FEAT-004): version 0.5.0-beta.1 in Cargo, npm and Tauri config, beta mark in the footer, CHANGELOG, README and RELEASE; no tag, no release

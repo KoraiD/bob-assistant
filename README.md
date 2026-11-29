@@ -125,7 +125,7 @@ React UI  ── Tauri IPC ──  Rust core  ── Unix socket ──  Swift h
 ```
 
 More: [ARCHITECTURE](docs/ARCHITECTURE.md) · [PERFORMANCE](docs/PERFORMANCE.md) ·
-[COMPATIBILITY](docs/COMPATIBILITY.md) · [DESIGN](docs/DESIGN.md) · [ROADMAP](docs/ROADMAP.md) ·
+[COMPATIBILITY](docs/COMPATIBILITY.md) · [DESIGN](docs/DESIGN.md) ·
 [CHANGELOG](CHANGELOG.md)
 
 ## License
