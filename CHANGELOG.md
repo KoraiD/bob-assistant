@@ -4,6 +4,8 @@ All notable changes to BOB. The format follows [Keep a Changelog](https://keepac
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Fixed
+- Personalize: typing in the profile no longer jumps the cursor to the end or puts old text back when the autosave runs.
 
 ## [0.5.0-beta.1] - 2026-11-29
 A beta (pre-release) build.

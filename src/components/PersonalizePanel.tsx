@@ -493,13 +493,19 @@ function ProfileEditor({ view, onSaved }: { view: ContextView; onSaved: () => Pr
   const [status, setStatus] = useState<string | null>(rescued === null ? null : "Your last edits were not saved. Saving again…");
   const area = useRef<HTMLTextAreaElement>(null);
 
-  // Pick up edits made outside BOB, unless the user has unsaved changes here.
+  // Pick up edits made outside BOB, unless the user has unsaved changes here. This runs only when the profile
+  // BOB reports changes. Comparing on every keystroke put the old profile back between our own save and the
+  // refresh that follows it, which replaced the text and moved the cursor to the end.
+  const seenProfile = useRef(view.profile);
   useEffect(() => {
-    if (text === saved && view.profile !== saved) {
+    if (view.profile === seenProfile.current) return;
+    seenProfile.current = view.profile;
+    if (text === saved && view.profile !== text) {
       setText(view.profile);
       setSaved(view.profile);
     }
-  }, [view.profile, text, saved]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view.profile]);
 
   const bytes = byteLength(text);
   const tooLong = bytes > view.max_profile_bytes;

@@ -58,6 +58,18 @@ describe("PersonalizePanel", () => {
     expect(invoke).toHaveBeenCalledWith("profile_save", { text: "Hi there" });
   });
 
+  it("keeps the text and the cursor while autosave and the refresh after it run (typing bug)", async () => {
+    render(<PersonalizePanel />);
+    const area = (await screen.findByLabelText("Profile (Markdown)")) as HTMLTextAreaElement;
+    await userEvent.type(area, "Hello world");
+    area.setSelectionRange(5, 5);
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("profile_save", { text: "Hello world" }), { timeout: 2000 });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(area.value).toBe("Hello world");
+    expect(area.selectionStart).toBe(5);
+    await userEvent.type(area, "X", { initialSelectionStart: 5, initialSelectionEnd: 5 });
+    expect(area.value).toBe("HelloX world");
+  });
   it("brings back edits whose save failed while leaving the panel (Q-15)", async () => {
     const base = invoke.getMockImplementation()!;
     let failing = true;
