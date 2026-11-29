@@ -31,6 +31,7 @@ Rules that shape the submission:
 - **All materials in English.**
 
 ## 2. The demo video
+A word-for-word voice-over script is in [DEMO-SCRIPT.md](DEMO-SCRIPT.md). The shot list below is the outline.
 
 Goal: under 3:00, BOB working end to end on the Mac it was built on, problem first and features second.
 
@@ -104,7 +105,7 @@ Keep any written confirmation; Devpost can ask for it during verification.
 >
 > It is a Frankenstein of technologies stitched into one app: a Rust core (Tauri 2), a Swift helper using macOS
 > Accessibility, event taps and native overlays, llama.cpp and whisper.cpp, a React UI, and an MCP server so AI
-> agents like Kiro can use it too. It was built spec-first with Kiro: eight EARS specs, seven steering files, seven
+> agents like Kiro can use it too. It was built spec-first with Kiro: nine EARS specs, seven steering files, seven
 > hooks, two custom agents, MCP and property-based tests. Every quality decision was measured on the real model.
 
 ## 6. Optional extras
