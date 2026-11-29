@@ -185,7 +185,7 @@ export function QuietAppsEditor({ status, onChanged }: { status: GhostStatus; on
         className="mt-2 w-full rounded-lg px-2 py-1 text-sm"
         style={field}
       />
-      <ul className="mt-2 max-h-48 space-y-1 overflow-auto" aria-label="Quiet apps">
+      <ul className="mt-2 max-h-48 space-y-1 scroll-list" aria-label="Quiet apps">
         {quiet.map((app) => (
           <li key={app.bundle_id} className="flex items-center justify-between gap-3 text-sm">
             <span className="min-w-0 truncate" title={app.bundle_id}>
@@ -219,7 +219,7 @@ export function QuietAppsEditor({ status, onChanged }: { status: GhostStatus; on
           <p className="mt-3 text-xs" style={muted}>
             Silence another app:
           </p>
-          <div className="mt-1 flex max-h-28 flex-wrap gap-1.5 overflow-auto" role="group" aria-label="Apps you can silence">
+          <div className="mt-1 flex max-h-28 flex-wrap gap-1.5 scroll-list" role="group" aria-label="Apps you can silence">
             {add.map((app) => (
               <button
                 key={app.bundle_id}
@@ -366,7 +366,7 @@ export function PhraseEditor({ count, onChanged }: { count: number; onChanged: (
         </p>
       )}
       {memory && memory.phrases.length > 0 && (
-        <ul className="mt-2 max-h-56 space-y-1 overflow-auto text-sm" aria-label="Remembered phrases">
+        <ul className="mt-2 max-h-56 space-y-1 scroll-list text-sm" aria-label="Remembered phrases">
           {phrases.map((p) =>
             editing?.old === p.text ? (
               <li key={p.text}>

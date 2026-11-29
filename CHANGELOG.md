@@ -5,6 +5,7 @@ All notable changes to BOB. The format follows [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 ### Fixed
+- Lists with a scroll bar (quiet apps, remembered phrases) keep their buttons clear of the bar.
 - Personalize: typing in the profile no longer jumps the cursor to the end or puts old text back when the autosave runs.
 
 ## [0.5.0-beta.1] - 2026-11-29

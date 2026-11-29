@@ -493,3 +493,11 @@ html.tauri .sidebar {
 .panel-body > :first-child {
   margin-top: 0;
 }
+/* Scrolling lists inside a card. macOS draws the scroll bar over the content, so it covered the buttons at the
+   right edge of each row. The padding keeps the rows (and their buttons) clear of the bar. */
+.scroll-list {
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 14px;
+  scrollbar-gutter: stable;
+}
