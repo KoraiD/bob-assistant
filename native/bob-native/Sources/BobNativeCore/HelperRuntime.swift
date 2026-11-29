@@ -158,7 +158,7 @@ public final class HelperRuntime: @unchecked Sendable {
             }
             guard let focused = AXReader.focusedElement() else { break }
             let snap = AXReader.snapshot(of: focused)
-            guard !snap.secure, (snap.beforeCaret ?? "").replacingOccurrences(of: "\u{a0}", with: " ").hasSuffix(expected) else { break }
+            guard TypoFix.applies(secure: snap.secure, beforeCaret: snap.beforeCaret, expected: expected) else { break }
             TextInserter.deleteBackward(expected.count)
             TextInserter.insert(text)
         case let .copyText(text):
@@ -295,12 +295,12 @@ public final class HelperRuntime: @unchecked Sendable {
         // Voice edit: if text is selected (Accessibility only, never the clipboard while a key is held),
         // the spoken words become an instruction for it. The replacement goes to this app.
         if let element = AXReader.focusedElement(),
-           AXReader.string(element, kAXSubroleAttribute) != (kAXSecureTextFieldSubrole as String),
-           let selected = AXReader.string(element, kAXSelectedTextAttribute), !selected.isEmpty,
+           let selected = VoiceEdit.selection(
+               secure: AXReader.string(element, kAXSubroleAttribute) == (kAXSecureTextFieldSubrole as String),
+               selected: AXReader.string(element, kAXSelectedTextAttribute)),
            let front = NSWorkspace.shared.frontmostApplication {
             selectionPID = front.processIdentifier
-            try? client?.send(NativeEvent.dictationSelection(appBundleId: front.bundleIdentifier ?? "",
-                                                            text: String(selected.prefix(SelectionIO.maxChars + 1))))
+            try? client?.send(NativeEvent.dictationSelection(appBundleId: front.bundleIdentifier ?? "", text: selected))
         }
         DictationSounds.play(.start)
         do {
@@ -396,17 +396,19 @@ public final class HelperRuntime: @unchecked Sendable {
         if reason == .appActivated, menu.isMenuVisible, snap.pid != selectionPID { cancelMenu() }
         if let caret = snap.caret { lastCaret = caret }
         if reason == .appActivated { lastCaret = snap.caret }
-        if reason == .appActivated || reason == .focusChanged {
+        let plan = SnapshotPlan.make(reason: reason, editable: snap.editable, secure: snap.secure,
+                                     selectionLen: snap.selectionLen)
+        if plan.sendFocus {
             try? client?.send(NativeEvent.focus(appBundleId: snap.appBundleId, appName: snap.appName,
                                                 secure: snap.secure, editable: snap.editable))
         }
-        guard snap.editable else { return }
+        guard plan.sendTextState else { return }
         try? client?.send(NativeEvent.textState(
             appBundleId: snap.appBundleId, secure: snap.secure, beforeCaret: snap.beforeCaret ?? "",
             selectionLen: snap.selectionLen ?? 0, caret: snap.caret))
-        guard !snap.secure else { return }
+        guard plan.sendContext else { return }
         let before = (snap.beforeCaret ?? "").replacingOccurrences(of: "\u{a0}", with: " ")
-        if (snap.selectionLen ?? 0) == 0, before != lastTypoCheck {
+        if plan.checkTypo, before != lastTypoCheck {
             lastTypoCheck = before
             // Snapshots are delivered on the main run loop.
             if let t = Stall.measure("typo check", { MainActor.assumeIsolated { TypoFinder.find(in: before) } }) {
@@ -419,8 +421,10 @@ public final class HelperRuntime: @unchecked Sendable {
             lastContext = context
             try? client?.send(context)
         }
-        screen.maybeCapture(appBundleId: snap.appBundleId, pid: snap.pid, windowTitle: snap.windowTitle,
-                            secure: snap.secure)
+        if plan.offerScreenCapture {
+            screen.maybeCapture(appBundleId: snap.appBundleId, pid: snap.pid, windowTitle: snap.windowTitle,
+                                secure: snap.secure)
+        }
     }
 
     /// Explain which app needs the permission, open the right Settings pane and exit.

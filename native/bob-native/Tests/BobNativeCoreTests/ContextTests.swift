@@ -136,3 +136,53 @@ struct ScreenExclusionTests {
         #expect(policy.shouldCapture(appBundleId: "com.apple.mail", windowTitle: nil, secure: false, now: Date()))
     }
 }
+
+/// Code review TEST-06: the privacy decisions of the helper runtime, without the OS.
+@Suite("Helper decisions")
+struct HelperDecisionTests {
+    @Test func aPasswordFieldGetsAFocusNoteAndAnEmptyTextStateOnly() {
+        let p = SnapshotPlan.make(reason: .focusChanged, editable: true, secure: true, selectionLen: 0)
+        #expect(p == SnapshotPlan(sendFocus: true, sendTextState: true, checkTypo: false, sendContext: false,
+                                  offerScreenCapture: false))
+    }
+    @Test func aFieldThatIsNotEditableGetsOnlyTheFocusNote() {
+        let p = SnapshotPlan.make(reason: .appActivated, editable: false, secure: false, selectionLen: nil)
+        #expect(p == SnapshotPlan(sendFocus: true, sendTextState: false, checkTypo: false, sendContext: false,
+                                  offerScreenCapture: false))
+        // A not-editable field that claims to be secure is still not read.
+        let q = SnapshotPlan.make(reason: .valueChanged, editable: false, secure: true, selectionLen: 0)
+        #expect(!q.sendTextState && !q.sendContext && !q.offerScreenCapture && !q.sendFocus)
+    }
+    @Test func anOrdinaryFieldGetsEverythingAndTypingOnlyWithoutASelection() {
+        let typing = SnapshotPlan.make(reason: .valueChanged, editable: true, secure: false, selectionLen: 0)
+        #expect(typing == SnapshotPlan(sendFocus: false, sendTextState: true, checkTypo: true, sendContext: true,
+                                       offerScreenCapture: true))
+        #expect(!SnapshotPlan.make(reason: .selectionChanged, editable: true, secure: false, selectionLen: 5).checkTypo)
+    }
+    @Test func noPlanLetsAPasswordFieldReachContextOrScreenCapture() {
+        let reasons: [FocusObserver.Reason] = [.appActivated, .focusChanged, .valueChanged, .selectionChanged, .settled]
+        for r in reasons {
+            for editable in [true, false] {
+                for sel in [nil, 0, 4] as [Int?] {
+                    let p = SnapshotPlan.make(reason: r, editable: editable, secure: true, selectionLen: sel)
+                    #expect(!p.checkTypo && !p.sendContext && !p.offerScreenCapture, "\(r) \(editable) \(String(describing: sel))")
+                }
+            }
+        }
+    }
+    @Test func aTypoFixNeedsTheWordStillBeforeTheCaretAndNoPasswordField() {
+        #expect(TypoFix.applies(secure: false, beforeCaret: "We will recieve ", expected: "recieve "))
+        #expect(TypoFix.applies(secure: false, beforeCaret: "We will recieve\u{a0}", expected: "recieve "))
+        #expect(!TypoFix.applies(secure: false, beforeCaret: "We will recieve t", expected: "recieve "))
+        #expect(!TypoFix.applies(secure: true, beforeCaret: "We will recieve ", expected: "recieve "))
+        #expect(!TypoFix.applies(secure: false, beforeCaret: nil, expected: "recieve "))
+        #expect(!TypoFix.applies(secure: false, beforeCaret: "anything", expected: ""), "nothing to delete")
+    }
+    @Test func aVoiceEditNeverReadsAPasswordFieldOrAnEmptySelection() {
+        #expect(VoiceEdit.selection(secure: false, selected: "see you") == "see you")
+        #expect(VoiceEdit.selection(secure: true, selected: "hunter2") == nil)
+        #expect(VoiceEdit.selection(secure: false, selected: "") == nil)
+        #expect(VoiceEdit.selection(secure: false, selected: nil) == nil)
+        #expect(VoiceEdit.selection(secure: false, selected: String(repeating: "a", count: 50), maxChars: 10)?.count == 11)
+    }
+}
