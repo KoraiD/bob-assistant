@@ -14,6 +14,7 @@ import {
   type LogLine,
   type PauseHow,
 } from "../lib/general";
+import { updateLabel, updatesApi, type UpdateStatus } from "../lib/updates";
 import { THEMES, type Theme } from "../lib/theme";
 import { useTauriEvent } from "../lib/useTauriEvent";
 import { GhostMark } from "./GhostMark";
@@ -110,6 +111,7 @@ export function SettingsPanel({ build, theme, onTheme, onTour }: { build: string
         </Row>
       </Group>
 
+      {general && <UpdatesGroup general={general} run={run} />}
       {general && <AgentsGroup general={general} run={run} />}
       {general && <LogsGroup general={general} run={run} />}
 
@@ -154,6 +156,61 @@ export function SettingsPanel({ build, theme, onTheme, onTour }: { build: string
         </div>
       </section>
     </div>
+  );
+}
+
+function UpdatesGroup({ general, run }: { general: GeneralView; run: (f: () => Promise<unknown>) => Promise<void> }) {
+  const [status, setStatus] = useState<UpdateStatus | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    // A result the automatic check already found.
+    updatesApi
+      .last()
+      .then((r) => {
+        if (!r) return;
+        setStatus(r.status);
+        setFailure(r.error);
+      })
+      .catch(() => {});
+  }, []);
+  const check = async () => {
+    setBusy(true);
+    setFailure(null);
+    try {
+      setStatus(await updatesApi.check());
+    } catch (e) {
+      setStatus(null);
+      setFailure(String(e));
+    }
+    setBusy(false);
+  };
+  return (
+    <Group
+      title="Updates"
+      footer="BOB never downloads or installs anything. A check is one request to GitHub's public releases list; GitHub sees your IP address and the name BOB/version, nothing else. The release page opens only when you click."
+    >
+      <Row
+        title="Check for updates"
+        detail={
+          <span role="status" data-testid="update-result">
+            {failure ?? (status ? updateLabel(status) : "Not checked yet.")}
+          </span>
+        }
+      >
+        {status?.state === "available" && (
+          <Button variant="primary" onClick={() => void updatesApi.open(status.url).catch((e) => setFailure(String(e)))}>
+            Open release page
+          </Button>
+        )}
+        <Button disabled={busy} onClick={() => void check()}>
+          {busy ? "Checking..." : "Check for updates"}
+        </Button>
+      </Row>
+      <Row title="Check automatically" detail="Once a day while BOB runs. Off by default.">
+        <Toggle label="Check automatically" on={general.check_updates_automatically} onChange={(v) => void run(() => generalApi.setCheckUpdates(v))} />
+      </Row>
+    </Group>
   );
 }
 

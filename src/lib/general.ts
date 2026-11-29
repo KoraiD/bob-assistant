@@ -26,6 +26,7 @@ export interface GeneralView {
   log_level: LogLevel;
   log_dir: string | null;
   mcp_enabled: boolean;
+  check_updates_automatically: boolean;
   mcp_command: string | null;
 }
 export interface LogLine {
@@ -93,6 +94,7 @@ export const generalApi = {
   pause: (how: PauseHow) => invoke<PauseView>("pause_start", { how }),
   resume: () => invoke<PauseView>("pause_resume"),
   setLogLevel: (level: LogLevel) => invoke<void>("general_set_log_level", { level }),
+  setCheckUpdates: (on: boolean) => invoke<void>("general_set_check_updates", { on }),
   setMcp: (on: boolean) => invoke<void>("mcp_set_enabled", { on }),
   logs: (level: LogLevel) => invoke<LogLine[]>("logs_tail", { level }),
   audit: (prefix: string | null, limit = 200) => invoke<AuditEntry[]>("audit_recent", { prefix, limit }),

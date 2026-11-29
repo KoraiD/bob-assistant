@@ -57,6 +57,12 @@ feature that changes the answer.
 | Separate profile (`BOB_HOME`, for testing; development builds only) | its settings, logs, keys and sockets stay under that folder and a separate Keychain service; only downloaded models and the window's theme are shared with your BOB | yes, in that folder |
 | API keys | macOS Keychain | yes |
 
+## Update check
+- One HTTPS GET of the public releases list of this project on GitHub, only when you click "Check for updates" in Settings, or once a day while BOB runs if you turn on "Check automatically" (off by default; with it off BOB makes no request).
+- GitHub sees your IP address and the User-Agent `BOB/<version>`. Nothing else is sent: no cookies, account, identifier or settings.
+- Never downloads or installs anything. The release page opens in your browser only when you click "Open release page", and only for this project's releases on github.com.
+- Limits: 8 second timeout, answers over 512 KiB are ignored, redirects only within the same host. The activity trail records that a check happened, never any content.
+
 ## Brains
 - Every brain shows "on this Mac", "local" (loopback endpoint) or "cloud: text leaves your Mac". Unparseable endpoints
   count as cloud. Cloud brains are never used for Ghost Text unless a connection test proves they support it and you

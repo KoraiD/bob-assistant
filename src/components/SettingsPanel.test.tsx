@@ -10,6 +10,8 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: async () => () => {} }));
 import { SettingsPanel } from "./SettingsPanel";
 
 let general: GeneralView;
+let lastReport: unknown;
+let checkResult: unknown;
 beforeEach(() => {
   general = {
     show_in_dock: true,
@@ -19,8 +21,11 @@ beforeEach(() => {
     log_level: "info",
     log_dir: "/Users/me/Library/Logs/BOB",
     mcp_enabled: false,
+    check_updates_automatically: false,
     mcp_command: "/Applications/BOB.app/Contents/MacOS/bob-mcp",
   };
+  lastReport = null;
+  checkResult = { state: "up_to_date", current: "0.5.0-beta.1" };
   invoke.mockReset();
   invoke.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
     switch (cmd) {
@@ -28,6 +33,14 @@ beforeEach(() => {
         return general;
       case "mcp_set_enabled":
         general = { ...general, mcp_enabled: args!.on as boolean };
+        return undefined;
+      case "update_last":
+        return lastReport;
+      case "update_check":
+        if (checkResult instanceof Error) throw checkResult.message;
+        return checkResult;
+      case "general_set_check_updates":
+        general = { ...general, check_updates_automatically: args!.on as boolean };
         return undefined;
       case "general_set_log_level":
         general = { ...general, log_level: args!.level as GeneralView["log_level"] };
@@ -88,5 +101,34 @@ describe("general helpers", () => {
     expect(auditLabel({ at: 0, kind: "dictation_cleanup.withheld", detail: { brain: "openai", chars: 40 } })).toMatch(/not sent to brain openai/);
     expect(auditLabel({ at: 0, kind: "model.mismatch", detail: { bytes: 1, deleted: true } })).toMatch(/deleted/);
     expect(JSON.parse(mcpSnippet(null)).mcpServers.bob.command).toMatch(/bob-mcp$/);
+  });
+  it("shows the idle, up to date, available and error states of the update check", async () => {
+    render(panel());
+    expect(await screen.findByTestId("update-result")).toHaveTextContent("Not checked yet.");
+    expect(invoke).not.toHaveBeenCalledWith("update_check");
+    await userEvent.click(screen.getByRole("button", { name: "Check for updates" }));
+    await waitFor(() => expect(screen.getByTestId("update-result")).toHaveTextContent("BOB 0.5.0-beta.1 is up to date."));
+    expect(screen.queryByRole("button", { name: "Open release page" })).not.toBeInTheDocument();
+    checkResult = { state: "available", version: "0.5.0", url: "https://github.com/KoraiD/bob-assistant/releases/tag/v0.5.0", prerelease: false };
+    await userEvent.click(screen.getByRole("button", { name: "Check for updates" }));
+    await waitFor(() => expect(screen.getByTestId("update-result")).toHaveTextContent("Version 0.5.0 is available."));
+    await userEvent.click(screen.getByRole("button", { name: "Open release page" }));
+    expect(invoke).toHaveBeenCalledWith("update_open", { url: "https://github.com/KoraiD/bob-assistant/releases/tag/v0.5.0" });
+    checkResult = new Error("Could not reach GitHub. Check your connection and try again.");
+    await userEvent.click(screen.getByRole("button", { name: "Check for updates" }));
+    await waitFor(() => expect(screen.getByTestId("update-result")).toHaveTextContent("Could not reach GitHub."));
+  });
+  it("shows a result found by the automatic check", async () => {
+    lastReport = { at: 1, status: { state: "available", version: "0.6.0-beta.2", url: "https://github.com/KoraiD/bob-assistant/releases/tag/v0.6.0-beta.2", prerelease: true }, error: null };
+    render(panel());
+    await waitFor(() => expect(screen.getByTestId("update-result")).toHaveTextContent("Version 0.6.0-beta.2 (beta) is available."));
+  });
+  it("keeps the automatic check off until switched on, and saves the choice", async () => {
+    render(panel());
+    const sw = await screen.findByRole("switch", { name: "Check automatically" });
+    expect(sw).toHaveAttribute("aria-checked", "false");
+    await userEvent.click(sw);
+    expect(invoke).toHaveBeenCalledWith("general_set_check_updates", { on: true });
+    await waitFor(() => expect(screen.getByRole("switch", { name: "Check automatically" })).toHaveAttribute("aria-checked", "true"));
   });
 });

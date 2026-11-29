@@ -19,6 +19,9 @@ pub struct AppSettings {
     pub log_level: crate::logging::Level,
     /// Let AI agents use BOB through MCP (Settings > AI agents). Off by default.
     pub mcp_enabled: bool,
+    /// Ask GitHub once a day whether a newer BOB exists (Settings > Updates). Off by default; the manual
+    /// button always works.
+    pub check_updates_automatically: bool,
 }
 
 impl Default for AppSettings {
@@ -28,6 +31,7 @@ impl Default for AppSettings {
             open_window_at_launch: true,
             log_level: crate::logging::Level::Info,
             mcp_enabled: false,
+            check_updates_automatically: false,
         }
     }
 }
@@ -228,12 +232,20 @@ mod tests {
             open_window_at_launch: false,
             log_level: crate::logging::Level::Debug,
             mcp_enabled: true,
+            check_updates_automatically: true,
         };
         s.save(&p).unwrap();
         assert_eq!(AppSettings::load(&p), s);
         std::fs::write(&p, "{broken").unwrap();
         assert_eq!(AppSettings::load(&p), AppSettings::default());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn automatic_update_checks_are_off_by_default_and_old_files_still_load() {
+        assert!(!AppSettings::default().check_updates_automatically);
+        let old: AppSettings = serde_json::from_str(r#"{"show_in_dock":false}"#).unwrap();
+        assert!(!old.show_in_dock && !old.check_updates_automatically);
     }
 
     #[test]

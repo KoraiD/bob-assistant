@@ -277,6 +277,7 @@ pub struct GeneralView {
     pub log_level: crate::logging::Level,
     pub log_dir: Option<String>,
     pub mcp_enabled: bool,
+    pub check_updates_automatically: bool,
     /// Where `bob-mcp` is (inside the app bundle), for the agent configuration snippet.
     pub mcp_command: Option<String>,
 }
@@ -337,6 +338,7 @@ pub fn general_view(general: &General, pause: &Pause, login_item: LoginItem) -> 
         log_level: s.log_level,
         log_dir: crate::logging::dir_in_use().map(|p| p.display().to_string()),
         mcp_enabled: s.mcp_enabled,
+        check_updates_automatically: s.check_updates_automatically,
         mcp_command: mcp_command(),
     }
 }
@@ -367,6 +369,36 @@ pub fn general_set_dock(
     s.save(&general.path)
         .map_err(|e| format!("cannot save the setting: {e}"))?;
     apply_dock(&app, show, true);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn general_set_check_updates(
+    general: State<'_, General>,
+    updates: State<'_, Arc<crate::update_check::UpdateState>>,
+    on: bool,
+) -> Result<(), String> {
+    let s = {
+        let mut s = general
+            .settings
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        s.check_updates_automatically = on;
+        s.clone()
+    };
+    crate::audit::record(
+        "settings.general",
+        serde_json::json!({ "check_updates_automatically": on }),
+    );
+    s.save(&general.path)
+        .map_err(|e| format!("cannot save the setting: {e}"))?;
+    if on {
+        // The user just opted in: look once now; the daily task repeats it.
+        let updates = updates.inner().clone();
+        tauri::async_runtime::spawn(async move {
+            let _ = crate::commands::run_update_check(&updates, true).await;
+        });
+    }
     Ok(())
 }
 

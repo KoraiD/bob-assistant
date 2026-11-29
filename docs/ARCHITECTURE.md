@@ -81,6 +81,7 @@ flowchart LR
 | Preferred languages: chip filter, detection, language check of rewrites | `src-tauri/src/context/languages.rs` | done; property test (filter only shortens) |
 | Per-app modes, style notes, clipboard and language-hint layers | `src-tauri/src/context/mod.rs` | done |
 | MCP server (`bob-mcp`) and control socket | `src-tauri/src/mcp.rs`, `src/bin/bob-mcp.rs` | done; JSON-RPC and real-socket tests |
+| Update check: GitHub releases list, semver compare, opens the release page on click, opt-in daily check (`semver` crate) | `src-tauri/src/update_check.rs`, `commands.rs` (`update_check`, `update_open`) | done; fake-server and property tests |
 | Logging (levels, rotating file, tail) and audit trail | `src-tauri/src/logging.rs`, `audit.rs` | done |
 | Private, durable file writes | `src-tauri/src/fsutil.rs` | done |
 | Clipboard watcher, dictation sounds, settle re-reads | `ClipboardWatcher.swift`, `DictationSounds.swift`, `FocusObserver.swift` | done; Swift tests |

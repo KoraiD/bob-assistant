@@ -35,6 +35,7 @@ pub mod supervisor;
 pub mod system;
 #[cfg(test)]
 pub(crate) mod testkit;
+pub mod update_check;
 pub mod usage;
 
 use app_info::AppInfo;
@@ -523,6 +524,10 @@ pub fn run() {
             commands::running_apps,
             shell::general_get,
             shell::general_set_dock,
+            shell::general_set_check_updates,
+            commands::update_check,
+            commands::update_last,
+            commands::update_open,
             shell::general_set_open_at_launch,
             shell::general_set_login,
             shell::general_set_log_level,
@@ -639,6 +644,28 @@ pub fn run() {
                 }
             }
             let mcp_on = general.mcp_enabled;
+            // Update check: nothing is requested unless the user clicks the button or turns on the
+            // automatic check; with it off the daily task only looks at the flag.
+            let updates = std::sync::Arc::new(update_check::UpdateState::default());
+            app.manage(updates.clone());
+            let flag_app = app.handle().clone();
+            let task_state = updates.clone();
+            tauri::async_runtime::spawn(update_check::auto_loop(
+                move || {
+                    flag_app
+                        .state::<shell::General>()
+                        .settings
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)
+                        .check_updates_automatically
+                },
+                update_check::AUTO_INTERVAL,
+                || async { commands::fetch_update().await },
+                move |r| {
+                    audit::record("update.check", serde_json::json!({ "automatic": true }));
+                    task_state.store(r);
+                },
+            ));
             app.manage(shell::General {
                 path: general_path,
                 settings: Mutex::new(general),
@@ -721,6 +748,7 @@ mod tests {
             include_str!("../../src/lib/general.ts"),
             include_str!("../../src/lib/context.ts"),
             include_str!("../../src/lib/selection.ts"),
+            include_str!("../../src/lib/updates.ts"),
         ];
         let mut checked = 0;
         for src in ui {

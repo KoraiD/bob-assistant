@@ -732,6 +732,67 @@ pub async fn running_apps() -> Result<Vec<crate::system::RunningApp>, String> {
     Ok(crate::system::running_apps())
 }
 
+/// One request to GitHub for the running version. Logs only the outcome and the time taken.
+pub async fn fetch_update(
+) -> Result<crate::update_check::UpdateStatus, crate::update_check::UpdateError> {
+    use crate::update_check::{UpdateError, UpdateStatus};
+    let started = Instant::now();
+    let result = match semver::Version::parse(env!("CARGO_PKG_VERSION")) {
+        Ok(current) => crate::update_check::check(&current).await,
+        Err(_) => Err(UpdateError::BadAnswer),
+    };
+    let outcome = match &result {
+        Ok(UpdateStatus::UpToDate { .. }) => "up to date",
+        Ok(UpdateStatus::Available { .. }) => "update available",
+        Err(_) => "failed",
+    };
+    log::info!(
+        "update check: {outcome} in {} ms",
+        started.elapsed().as_millis()
+    );
+    result
+}
+
+/// Check, audit (no payload but whether it was automatic) and remember the result for the panel.
+pub async fn run_update_check(
+    state: &crate::update_check::UpdateState,
+    automatic: bool,
+) -> Result<crate::update_check::UpdateStatus, crate::update_check::UpdateError> {
+    let result = fetch_update().await;
+    let detail = if automatic {
+        serde_json::json!({ "automatic": true })
+    } else {
+        serde_json::json!({})
+    };
+    crate::audit::record("update.check", detail);
+    state.store(&result);
+    result
+}
+
+/// Settings > Updates > "Check for updates". One HTTPS GET; nothing is downloaded or installed.
+#[tauri::command]
+pub async fn update_check(
+    state: State<'_, Arc<crate::update_check::UpdateState>>,
+) -> Result<crate::update_check::UpdateStatus, String> {
+    run_update_check(&state, false)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// The newest result (manual or automatic) since BOB started, if any.
+#[tauri::command]
+pub fn update_last(
+    state: State<'_, Arc<crate::update_check::UpdateState>>,
+) -> Option<crate::update_check::UpdateReport> {
+    state.last()
+}
+
+/// Opens a BOB release page in the browser; refuses any other address.
+#[tauri::command]
+pub fn update_open(url: String) -> Result<(), String> {
+    crate::update_check::open_release(&url)
+}
+
 #[cfg(test)]
 mod try_tests {
     use super::*;
