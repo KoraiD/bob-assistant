@@ -4,7 +4,7 @@ design.md ("Owner decisions").
 - [x] 0. Owner decisions: name Wisp, shortcut Control+Option+Space, selector decides the voice function, cloud screen text off by default with a per-brain option (design.md)
 ## Phase 1: Widget
 - [x] 1. Protocol v7 (companion messages) with shared fixtures and Swift and Rust codec tests (_FA-2, FA-5_)
-- [ ] 2. Core: `wisp.rs` settings (off by default, persisted, sanitized), commands, `VoiceFunction`; tests (_FA-1, FA-8_)
+- [x] 2. Core: `wisp.rs` settings (off by default, persisted, sanitized), commands, `VoiceFunction`; tests (_FA-1, FA-8_)
 - [ ] 3. Helper: `WispLayout` pure logic (edge snap, per-display positions, clamp) with Swift tests (_FA-3_)
 - [ ] 4. Helper: `WispPanel` ghost (non-activating, all Spaces, full screen, drag, states, Reduce Motion, hide for sharing) (_FA-2, FA-5, FA-6, FA-7_)
   - [ ] 4.1 Measure idle CPU and panel open latency; record in docs/PERFORMANCE.md (_FA-23_)

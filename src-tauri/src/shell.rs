@@ -216,6 +216,7 @@ pub fn changed(app: &AppHandle) {
         let _ = items.pause_tomorrow.set_enabled(!paused);
         let _ = items.resume.set_enabled(paused);
     }
+    crate::wisp::push(app);
     let _ = app.emit(SHELL_EVENT, ());
 }
 

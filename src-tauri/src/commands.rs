@@ -628,6 +628,7 @@ pub async fn selection_get(
 
 #[tauri::command]
 pub async fn selection_set_settings(
+    app: AppHandle,
     selection: State<'_, crate::selection::engine::SelectionHandle>,
     bridge: State<'_, crate::native_ipc::Bridge>,
     settings: crate::selection::actions::SelectionSettings,
@@ -638,6 +639,7 @@ pub async fn selection_set_settings(
         .map_err(|e| format!("cannot save the settings: {e}"))?;
     let _ = bridge.send(&selection.hotkey_command());
     let _ = bridge.send(&selection.action_hotkeys_command());
+    crate::wisp::push(&app);
     Ok(())
 }
 
@@ -652,6 +654,42 @@ pub fn push_dictation(app: &AppHandle) {
     ) {
         let _ = bridge.send(&d.command());
     }
+    // The Wisp's panel shows whether dictation is on.
+    crate::wisp::push(app);
+}
+
+// ---- The Wisp (optional floating assistant) ----
+#[tauri::command]
+pub async fn wisp_get(
+    wisp: State<'_, crate::wisp::WispHandle>,
+) -> Result<crate::wisp::WispSettings, String> {
+    Ok(wisp.settings())
+}
+
+#[tauri::command]
+pub async fn wisp_set(
+    app: AppHandle,
+    wisp: State<'_, crate::wisp::WispHandle>,
+    settings: crate::wisp::WispSettings,
+) -> Result<crate::wisp::WispSettings, String> {
+    crate::audit::settings("settings.wisp", &wisp.settings(), &settings);
+    let stored = wisp
+        .set(settings)
+        .map_err(|e| format!("cannot save the settings: {e}"))?;
+    crate::wisp::push(&app);
+    Ok(stored)
+}
+
+#[tauri::command]
+pub async fn wisp_reset_position(
+    app: AppHandle,
+    wisp: State<'_, crate::wisp::WispHandle>,
+) -> Result<crate::wisp::WispSettings, String> {
+    let stored = wisp
+        .reset_positions()
+        .map_err(|e| format!("cannot save the settings: {e}"))?;
+    crate::wisp::push(&app);
+    Ok(stored)
 }
 
 #[derive(Serialize)]

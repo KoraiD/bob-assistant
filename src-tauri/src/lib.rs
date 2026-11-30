@@ -38,6 +38,7 @@ pub mod system;
 pub(crate) mod testkit;
 pub mod update_check;
 pub mod usage;
+pub mod wisp;
 
 use app_info::AppInfo;
 use native_ipc::{Bridge, BridgeStatus};
@@ -216,6 +217,14 @@ fn start_native_bridge(
                 let _ = cmd_bridge.send(&ghost.keys_command());
                 let _ = cmd_bridge.send(&selection.action_hotkeys_command());
                 let _ = cmd_bridge.send(&dictation.command());
+                wisp::push(&handle);
+            }
+            // The Wisp's own events: dragged, or an action in its panel.
+            if matches!(
+                event,
+                NativeEvent::WispMoved { .. } | NativeEvent::WispAction { .. }
+            ) {
+                wisp::on_native(&handle, event);
             }
             // After sleep the model's weights may be paged out: warm the built-in brain up again so the
             // first suggestion is not slow (the helper warms the speech model itself).
@@ -518,6 +527,9 @@ pub fn run() {
             commands::selection_set_settings,
             commands::dictation_get,
             commands::dictation_set_settings,
+            commands::wisp_get,
+            commands::wisp_set,
+            commands::wisp_reset_position,
             commands::shortcuts_get,
             commands::shortcuts_set,
             commands::shortcuts_reset,
@@ -621,6 +633,7 @@ pub fn run() {
                 })
             };
             app.manage(dictation.clone());
+            app.manage(wisp::WispHandle::new(Some(&layout.config)));
             quit_on_signals(app.handle().clone());
 
             log_app_menu(app);
