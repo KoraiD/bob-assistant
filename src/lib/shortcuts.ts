@@ -82,7 +82,7 @@ export function hotkeyFromKeyboardEvent(e: Pick<KeyboardEvent, "code" | "metaKey
 }
 
 /** Rows of the Shortcuts list, grouped for display. Custom actions get their own group. */
-export const SHORTCUT_GROUPS = ["Ghost Text", "Selection Actions", "Voice Dictation", "Custom actions", "General"] as const;
+export const SHORTCUT_GROUPS = ["Ghost Text", "Selection Actions", "Voice Dictation", "Wisp", "Custom actions", "General"] as const;
 export function shortcutGroup(e: ShortcutEntry): (typeof SHORTCUT_GROUPS)[number] {
   if (e.id.startsWith("action.")) return "Custom actions";
   return (SHORTCUT_GROUPS as readonly string[]).includes(e.group) ? (e.group as (typeof SHORTCUT_GROUPS)[number]) : "General";

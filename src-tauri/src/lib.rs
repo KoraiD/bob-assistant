@@ -785,6 +785,7 @@ mod tests {
             include_str!("../../src/lib/context.ts"),
             include_str!("../../src/lib/selection.ts"),
             include_str!("../../src/lib/updates.ts"),
+            include_str!("../../src/lib/wisp.ts"),
         ];
         let mut checked = 0;
         for src in ui {

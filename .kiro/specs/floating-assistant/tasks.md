@@ -11,7 +11,7 @@ design.md ("Owner decisions").
 - [x] 5. Helper: SwiftUI panel (switches, voice function selector, panel shortcuts, Esc to close) (_FA-4_)
 - [x] 6. Route dictation: `StatusSurface` replaces `OrbPanel` while the Wisp is on; transcript routing by `VoiceFunction` (`dictate`, `edit_selection`) with simulator and engine tests (_FA-9, FA-10_)
 - [x] 7. Shortcuts: add "Open the Wisp" to Settings > Shortcuts (conflict checks) (_FA-4_)
-- [ ] 8. UI: Settings > Wisp section (switch, position reset, hide options) with Vitest tests (_FA-1, FA-6_)
+- [x] 8. UI: Settings > Wisp section (switch, position reset, hide options) with Vitest tests (_FA-1, FA-6_)
 - [ ] 9. Test Bench scenario: ghost over full-screen and second display, focus never stolen (_FA-2_)
 - [ ] 10. Docs: ARCHITECTURE, PRIVACY, COMPATIBILITY, README, CHANGELOG
 ## Phase 2: Ask
