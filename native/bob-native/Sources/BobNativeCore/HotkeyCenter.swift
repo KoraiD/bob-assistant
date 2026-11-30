@@ -9,12 +9,14 @@ public final class HotkeyCenter {
     public struct Slot: Hashable, Sendable {
         public let rawValue: UInt32
         public init?(rawValue: UInt32) {
-            guard rawValue == 1 || rawValue == 2 || rawValue >= Self.firstAction else { return nil }
+            guard rawValue == 1 || rawValue == 2 || rawValue == 3 || rawValue >= Self.firstAction else { return nil }
             self.rawValue = rawValue
         }
         private init(_ raw: UInt32) { rawValue = raw }
         public static let selection = Slot(1)
         public static let dictation = Slot(2)
+        /// Opens and closes the Wisp's panel.
+        public static let wisp = Slot(3)
         static let firstAction: UInt32 = 100
         /// The shortcut of custom action `index`.
         public static func action(_ index: Int) -> Slot { Slot(firstAction + UInt32(max(index, 0))) }

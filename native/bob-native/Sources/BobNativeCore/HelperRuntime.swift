@@ -27,6 +27,12 @@ public final class HelperRuntime: @unchecked Sendable {
     private var selectionPID: pid_t = 0
     // Voice Dictation: audio and transcription stay in this process (VD-8).
     private let orb = OrbPanel()
+    /// The Wisp (optional floating assistant). While it is on it draws the dictation state instead of the orb.
+    private let wisp = WispPanel()
+    private var wispOn = false
+    private let wispMenu = WispMenuPanel()
+    private var wispHotkey: Hotkey?
+    private var status: StatusSurface { wispOn ? wisp : orb }
     private let recorder = AudioRecorder(testAudioFile: TestHooks.audioFile)
     /// The chip text on screen; written on the main thread, read by the key tap's thread (code review GT-14).
     private let shownChip = Locked<String?>(nil)
@@ -174,7 +180,26 @@ public final class HelperRuntime: @unchecked Sendable {
         case let .stopRecording(transcribe):
             stopRecording(transcribe: transcribe)
         case let .orb(state, text):
-            orb.show(state, text: text, caretAX: lastCaret)
+            status.show(state, text: text, caretAX: lastCaret)
+        case let .setWisp(enabled, hideForSharing, voiceFunction, hotkey, positions, switches):
+            if wispOn && !enabled { wisp.hideOrb() }
+            if !enabled {
+                orb.hideOrb()
+                closeWispMenu()
+            }
+            wispOn = enabled
+            wispMenu.model.switches = switches
+            wispMenu.model.voiceFunction = voiceFunction
+            wispHotkey = hotkey
+            wispMenu.model.shortcutHint = enabled ? HotkeyLabel.hint(for: hotkey) : ""
+            if enabled, let hotkey {
+                if !hotkeys.register(hotkey, slot: .wisp) {
+                    try? client?.send(NativeEvent.error(message: "the Wisp shortcut is taken by another app"))
+                }
+            } else {
+                hotkeys.unregister(.wisp)
+            }
+            wisp.configure(enabled: enabled, hideForSharing: hideForSharing, positions: positions)
         case let .setHotkey(hotkey):
             // Nil turns the Selection shortcut off: nothing is registered and nothing is swallowed.
             guard let hotkey else {
@@ -193,8 +218,6 @@ public final class HelperRuntime: @unchecked Sendable {
                 let names = failed.map(String.init).joined(separator: ",")
                 try? client?.send(NativeEvent.error(message: "action shortcut unavailable: \(names)"))
             }
-        case .setWisp:
-            break // wired in the Wisp panel step
         case .quit:
             exitCleanly(0)
         case .unknown:
@@ -244,6 +267,7 @@ public final class HelperRuntime: @unchecked Sendable {
             switch slot {
             case .selection: self?.selectionHotkey()
             case .dictation: try? self?.client?.send(NativeEvent.dictationKey(pressed: true))
+            case .wisp: self?.toggleWispMenu()
             default: if let i = slot.actionIndex { self?.selectionHotkey(action: i) }
             }
         }
@@ -251,7 +275,15 @@ public final class HelperRuntime: @unchecked Sendable {
             if slot == .dictation { try? self?.client?.send(NativeEvent.dictationKey(pressed: false)) }
         }
         hotkeys.register(HotkeyCenter.defaultHotkey, slot: .selection)
-        recorder.onLevel = { [weak self] level in self?.orb.setLevel(level) }
+        recorder.onLevel = { [weak self] level in self?.status.setLevel(level) }
+        wisp.onClick = { [weak self] in self?.toggleWispMenu() }
+        wispMenu.model.send = { [weak self] kind, value in
+            try? self?.client?.send(NativeEvent.wispAction(kind: kind, value: value))
+        }
+        wispMenu.onClose = { [weak self] in self?.keyTap.isWispOpen = false }
+        wisp.onMoved = { [weak self] position in
+            try? self?.client?.send(NativeEvent.wispMoved(display: position.display, x: position.x, y: position.y))
+        }
         keyTap.onMenuKey = { [weak self] key in self?.menuKey(key) }
         menu.onClick = { [weak self] i in self?.chooseMenu(i) }
         clipboardWatcher.onText = { [weak self] text in try? self?.client?.send(NativeEvent.clipboardText(text: text)) }
@@ -381,7 +413,28 @@ public final class HelperRuntime: @unchecked Sendable {
         }
     }
 
+    /// Open or close the Wisp's panel (click on the ghost, or its shortcut).
+    private func toggleWispMenu() {
+        guard wispOn else { return }
+        if wispMenu.isOpen {
+            closeWispMenu()
+        } else {
+            wispMenu.open(near: wisp.ghostFrame)
+            keyTap.isWispOpen = true
+        }
+    }
+
+    private func closeWispMenu() {
+        keyTap.isWispOpen = false
+        wispMenu.dismiss()
+    }
+
     private func menuKey(_ key: MenuKey) {
+        // Esc while the Wisp's panel is open closes it (only Esc is taken, see KeyDecision.decide).
+        if wispMenu.isOpen, !menu.isMenuVisible {
+            if key == .escape { closeWispMenu() }
+            return
+        }
         guard menu.isMenuVisible else { keyTap.isMenuOpen = false; return }
         switch menu.move(key) {
         case .moved: break

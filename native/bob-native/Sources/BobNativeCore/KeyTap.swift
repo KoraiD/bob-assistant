@@ -117,10 +117,12 @@ public enum KeyDecision: Equatable, Sendable {
     ///   - capturing: the core asked for capture (a chip is visible).
     ///   - synthetic: the event was posted by BOB itself (text insertion).
     ///   - menuOpen: the Selection Actions menu is visible; it takes precedence over Ghost capture.
+    ///   - wispOpen: the Wisp's panel is open (spec floating-assistant FA-4): Esc closes it. Only Esc is taken.
     ///   - bindings: the Ghost keys. A key is swallowed only on an exact match of key code and the four
     ///     modifiers, so Cmd+Tab never triggers a Tab binding.
     public static func decide(keyCode: Int64, flags: CGEventFlags, capturing: Bool, synthetic: Bool = false,
-                              menuOpen: Bool = false, bindings: GhostKeyBindings = .defaults) -> KeyDecision {
+                              menuOpen: Bool = false, wispOpen: Bool = false,
+                              bindings: GhostKeyBindings = .defaults) -> KeyDecision {
         guard !synthetic else { return .pass }
         if menuOpen {
             guard flags.isDisjoint(with: blockingForMenu) else { return .pass }
@@ -133,6 +135,9 @@ public enum KeyDecision: Equatable, Sendable {
             case escapeKeyCode: return .menu(.escape)
             default: return .pass
             }
+        }
+        if wispOpen, keyCode == escapeKeyCode, flags.isDisjoint(with: blockingForMenu), !flags.contains(.maskShift) {
+            return .menu(.escape)
         }
         guard capturing else { return .pass }
         // Function keys carry the Fn flag on a Mac keyboard; on any other key it means a different shortcut.
@@ -176,12 +181,18 @@ public final class KeyTap: @unchecked Sendable {
     /// The user's own keys that went to apps, and that count when a key was last swallowed.
     private let passed = OSAllocatedUnfairLock(initialState: (total: UInt64(0), atSwallow: UInt64(0)))
     private let menuOpen = OSAllocatedUnfairLock(initialState: false)
+    private let wispOpen = OSAllocatedUnfairLock(initialState: false)
     /// The Ghost keys. Read in the callback under the same kind of lock as the flags: a copy of three small
     /// optional structs, no allocation.
     private let bindings = OSAllocatedUnfairLock(initialState: GhostKeyBindings.defaults)
     /// Called on the main run loop for every swallowed menu key.
     public var onMenuKey: ((MenuKey) -> Void)?
 
+    /// The Wisp's panel is open: Esc closes it (and is swallowed).
+    public var isWispOpen: Bool {
+        get { wispOpen.withLock { $0 } }
+        set { wispOpen.withLock { $0 = newValue } }
+    }
     public var isMenuOpen: Bool {
         get { menuOpen.withLock { $0 } }
         set { menuOpen.withLock { $0 = newValue } }
@@ -271,7 +282,8 @@ public final class KeyTap: @unchecked Sendable {
         let menuOpen = isMenuOpen
         let keys = bindings.withLock { $0 }
         let decision = KeyDecision.decide(keyCode: keyCode, flags: event.flags, capturing: capturing,
-                                          synthetic: synthetic, menuOpen: menuOpen, bindings: keys)
+                                          synthetic: synthetic, menuOpen: menuOpen, wispOpen: isWispOpen,
+                                          bindings: keys)
         switch decision {
         case .pass:
             if !synthetic { passed.withLock { $0.total &+= 1 } }
