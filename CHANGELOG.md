@@ -4,6 +4,9 @@ All notable changes to BOB. The format follows [Keep a Changelog](https://keepac
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Fixed
+- A running BOB whose window was closed could not be brought back by clicking its Dock icon, opening it again
+  from Finder or Spotlight, or switching to it: nothing happened. These now show the window.
 ## [0.5.0-beta.3] - 2026-11-29
 A beta build with a dictation fix.
 ### Fixed

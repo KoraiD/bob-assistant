@@ -36,6 +36,9 @@ pub struct General {
 }
 
 pub fn show_main_window(app: &AppHandle) {
+    // A menu bar only app (Dock icon off) is not the active app, so its window would open behind others.
+    #[cfg(target_os = "macos")]
+    let _ = app.show();
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
         let _ = w.unminimize();

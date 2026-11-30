@@ -717,6 +717,12 @@ pub fn run() {
             ) {
                 log::info!("run event: {event:?}");
             }
+            // Clicking BOB in the Dock, opening it again from Finder or Spotlight, or Cmd+Tab to it while the
+            // window is hidden (closed to the menu bar) must bring the window back. Without this handler
+            // nothing happened and the running app looked unreachable.
+            if let tauri::RunEvent::Reopen { .. } = event {
+                shell::show_main_window(app);
+            }
             // Stop the built-in model server before the process exits (it would otherwise keep a model
             // in memory). A crash is covered by the PID file check at the next start.
             if let tauri::RunEvent::Exit = event {
@@ -738,6 +744,15 @@ pub fn run() {
 mod tests {
     use super::*;
 
+    /// Reopening the app (Dock click, Finder, Spotlight) while its window is hidden must show the window.
+    #[test]
+    fn reopening_the_app_shows_the_window() {
+        let lib = include_str!("lib.rs");
+        let handler = lib
+            .find("tauri::RunEvent::Reopen")
+            .expect("a Reopen handler");
+        assert!(lib[handler..handler + 200].contains("show_main_window"));
+    }
     /// Every IPC command the UI calls must be registered in `generate_handler!` (a missing one fails
     /// only at runtime, silently). Regression guard for a real slip.
     #[test]
