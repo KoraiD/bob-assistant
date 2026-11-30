@@ -49,6 +49,8 @@ describe("WispCard", () => {
     expect(await screen.findByText(/instruction for the selected text/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("switch", { name: "Hide from screen sharing" }));
     await waitFor(() => expect(wisp.hide_for_sharing).toBe(true));
+    await userEvent.click(screen.getByRole("switch", { name: "Hide while BOB is paused" }));
+    await waitFor(() => expect(wisp.hide_when_paused).toBe(true));
   });
 
   it("resets the position", async () => {

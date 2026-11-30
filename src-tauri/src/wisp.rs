@@ -222,11 +222,13 @@ impl WispHandle {
     /// The message that makes the helper show or remove the Wisp.
     pub fn command(&self, switches: WispSwitches) -> CoreCommand {
         let s = self.settings();
+        // "Hide while BOB is paused" (FA-6): the helper sees the Wisp as off until BOB resumes.
+        let visible = s.enabled && !(s.hide_when_paused && switches.paused);
         CoreCommand::SetWisp {
-            enabled: s.enabled,
+            enabled: visible,
             hide_for_sharing: s.hide_for_sharing,
             voice_function: s.voice_function.as_str().to_string(),
-            hotkey: s.hotkey.filter(|_| s.enabled).map(|h| Hotkey {
+            hotkey: s.hotkey.filter(|_| visible).map(|h| Hotkey {
                 key_code: h.key_code,
                 modifiers: h.modifiers,
             }),
@@ -542,6 +544,42 @@ mod tests {
         assert_eq!(hotkey.unwrap().key_code, 49);
         assert_eq!(voice_function, "dictate");
         assert!(switches.ghost);
+    }
+
+    #[test]
+    fn the_wisp_can_hide_while_bob_is_paused() {
+        let h = WispHandle::new(None);
+        h.set(WispSettings {
+            enabled: true,
+            hide_when_paused: true,
+            ..Default::default()
+        })
+        .unwrap();
+        let paused = WispSwitches {
+            paused: true,
+            ..Default::default()
+        };
+        let CoreCommand::SetWisp {
+            enabled, hotkey, ..
+        } = h.command(paused)
+        else {
+            panic!("set_wisp");
+        };
+        assert!(!enabled && hotkey.is_none());
+        let CoreCommand::SetWisp { enabled, .. } = h.command(WispSwitches::default()) else {
+            panic!("set_wisp");
+        };
+        assert!(enabled, "visible again when BOB resumes");
+        // Without the option, a pause leaves the Wisp where it is.
+        h.set(WispSettings {
+            enabled: true,
+            ..Default::default()
+        })
+        .unwrap();
+        let CoreCommand::SetWisp { enabled, .. } = h.command(paused) else {
+            panic!("set_wisp");
+        };
+        assert!(enabled);
     }
 
     #[test]

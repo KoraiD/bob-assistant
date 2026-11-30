@@ -58,6 +58,9 @@ export function WispCard() {
           <Row title="Hide from screen sharing and recordings" detail="The ghost and its panel do not appear in screenshots, recordings or shared screens.">
             <Toggle label="Hide from screen sharing" on={wisp.hide_for_sharing} onChange={(v) => void save({ ...wisp, hide_for_sharing: v })} />
           </Row>
+          <Row title="Hide while BOB is paused" detail="The ghost comes back when you resume BOB.">
+            <Toggle label="Hide while BOB is paused" on={wisp.hide_when_paused} onChange={(v) => void save({ ...wisp, hide_when_paused: v })} />
+          </Row>
           <Row title="Reset its position" detail="Puts the ghost back at the bottom right of your main display.">
             <Button onClick={() => void wispApi.resetPosition().then(setWisp).catch((e) => setError(String(e)))}>Reset position</Button>
           </Row>
