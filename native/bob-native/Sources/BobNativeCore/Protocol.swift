@@ -58,6 +58,30 @@ public struct ActionHotkey: Codable, Equatable, Sendable {
     }
 }
 
+/// Where the Wisp sits on one display (protocol v7). `display` is an opaque id the helper made up.
+public struct WispPosition: Codable, Equatable, Sendable {
+    public var display: String
+    public var x: Double
+    public var y: Double
+    public init(display: String, x: Double, y: Double) {
+        self.display = display
+        self.x = x
+        self.y = y
+    }
+}
+/// The switches the Wisp's panel shows (protocol v7).
+public struct WispSwitches: Codable, Equatable, Sendable {
+    public var ghost: Bool
+    public var selection: Bool
+    public var dictation: Bool
+    public var paused: Bool
+    public init(ghost: Bool = false, selection: Bool = false, dictation: Bool = false, paused: Bool = false) {
+        self.ghost = ghost
+        self.selection = selection
+        self.dictation = dictation
+        self.paused = paused
+    }
+}
 /// What the dictation orb shows (VD-3).
 public enum OrbState: String, Codable, Equatable, Sendable {
     case hidden, listening, thinking, done, error
@@ -117,6 +141,11 @@ public enum NativeEvent: Equatable, Sendable {
     case quitRequested
     /// A key went to the app while a chip was shown (code review GT-01): typed text, Backspace, or other.
     case edit(kind: EditKind, text: String?)
+    /// The user dragged the Wisp (protocol v7).
+    case wispMoved(display: String, x: Double, y: Double)
+    /// The user did something in the Wisp's panel (protocol v7): "toggle_feature", "pause", "open_panel" or
+    /// "voice_function", with an optional value.
+    case wispAction(kind: String, value: String?)
     /// `shown`: the suggestion on screen at the key press (code review GT-14), so the core inserts what the user saw.
     case key(Key, shown: String? = nil)
     /// Any `type` this build does not know (decode only).
@@ -151,6 +180,9 @@ public enum CoreCommand: Equatable, Sendable {
     case startRecording
     case stopRecording(transcribe: Bool)
     case orb(state: OrbState, text: String?)
+    /// Configure the Wisp (protocol v7); `enabled: false` removes it and the dictation orb is used again.
+    case setWisp(enabled: Bool, hideForSharing: Bool, voiceFunction: String, hotkey: Hotkey?,
+                 positions: [WispPosition], switches: WispSwitches)
     case quit
     /// Any `type` this build does not know (decode only).
     case unknown
@@ -247,6 +279,13 @@ extension NativeEvent: Codable {
         case "key":
             self = .key(try c.decode(Key.self, forKey: Keys("key")),
                         shown: try c.decodeIfPresent(String.self, forKey: Keys("shown")))
+        case "wisp_moved":
+            self = .wispMoved(display: try c.decode(String.self, forKey: Keys("display")),
+                              x: try c.decode(Double.self, forKey: Keys("x")),
+                              y: try c.decode(Double.self, forKey: Keys("y")))
+        case "wisp_action":
+            self = .wispAction(kind: try c.decode(String.self, forKey: Keys("kind")),
+                               value: try c.decodeIfPresent(String.self, forKey: Keys("value")))
         default:
             self = .unknown
         }
@@ -353,6 +392,15 @@ extension NativeEvent: Codable {
             try c.encode("key", forKey: Keys("type"))
             try c.encode(key, forKey: Keys("key"))
             try c.encodeIfPresent(shown, forKey: Keys("shown"))
+        case let .wispMoved(display, x, y):
+            try c.encode("wisp_moved", forKey: Keys("type"))
+            try c.encode(display, forKey: Keys("display"))
+            try c.encode(x, forKey: Keys("x"))
+            try c.encode(y, forKey: Keys("y"))
+        case let .wispAction(kind, value):
+            try c.encode("wisp_action", forKey: Keys("type"))
+            try c.encode(kind, forKey: Keys("kind"))
+            try c.encodeIfPresent(value, forKey: Keys("value"))
         case .unknown:
             try c.encode("unknown", forKey: Keys("type"))
         }
@@ -416,6 +464,13 @@ extension CoreCommand: Codable {
         case "orb":
             self = .orb(state: try c.decode(OrbState.self, forKey: Keys("state")),
                         text: try c.decodeIfPresent(String.self, forKey: Keys("text")))
+        case "set_wisp":
+            self = .setWisp(enabled: try c.decode(Bool.self, forKey: Keys("enabled")),
+                            hideForSharing: try c.decodeIfPresent(Bool.self, forKey: Keys("hide_for_sharing")) ?? false,
+                            voiceFunction: try c.decodeIfPresent(String.self, forKey: Keys("voice_function")) ?? "dictate",
+                            hotkey: try c.decodeIfPresent(Hotkey.self, forKey: Keys("hotkey")),
+                            positions: try c.decodeIfPresent([WispPosition].self, forKey: Keys("positions")) ?? [],
+                            switches: try c.decodeIfPresent(WispSwitches.self, forKey: Keys("switches")) ?? WispSwitches())
         case "quit": self = .quit
         default: self = .unknown
         }
@@ -500,6 +555,14 @@ extension CoreCommand: Codable {
             try c.encode("orb", forKey: Keys("type"))
             try c.encode(state, forKey: Keys("state"))
             try c.encode(text, forKey: Keys("text"))
+        case let .setWisp(enabled, hideForSharing, voiceFunction, hotkey, positions, switches):
+            try c.encode("set_wisp", forKey: Keys("type"))
+            try c.encode(enabled, forKey: Keys("enabled"))
+            try c.encode(hideForSharing, forKey: Keys("hide_for_sharing"))
+            try c.encode(voiceFunction, forKey: Keys("voice_function"))
+            try c.encode(hotkey, forKey: Keys("hotkey"))
+            try c.encode(positions, forKey: Keys("positions"))
+            try c.encode(switches, forKey: Keys("switches"))
         case .quit: try c.encode("quit", forKey: Keys("type"))
         case .unknown: try c.encode("unknown", forKey: Keys("type"))
         }

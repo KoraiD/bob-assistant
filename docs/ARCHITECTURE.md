@@ -189,7 +189,7 @@ debug builds only (`make app`, which the Test Bench uses). Release builds remove
 so `$TMPDIR` in the table above means the system's per-user temporary folder; `bob-mcp` does the same.
 
 ## Native bridge protocol (v1)
-Version 6. Newline-delimited JSON over `native.sock` in the runtime folder (File locations). Helper to core: `hello`, `permissions`, `focus`,
+Version 7 (adds the optional Wisp: `set_wisp`, `wisp_moved`, `wisp_action`). Newline-delimited JSON over `native.sock` in the runtime folder (File locations). Helper to core: `hello`, `permissions`, `focus`,
 `text_state`, `error`, `key`, `edit` (while a chip is shown: what a key that went to the app did, `type` with its text, `backspace` or `other`), `quit_requested` (the Quit Apple Event reached the helper, which shares BOB's bundle id), `insert_refused` (with `reason`: `secure_input`, `secure_field` or `unreadable`). Core to helper: `hello_ack`, `reject`, `show_chip`, `hide_chip`, `insert_text`, `post_key` (give a swallowed key back), `capture_keys`,
 `request_permissions`, `quit`. Unknown `type` values are
 ignored on both sides.

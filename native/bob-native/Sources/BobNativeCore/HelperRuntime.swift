@@ -193,6 +193,8 @@ public final class HelperRuntime: @unchecked Sendable {
                 let names = failed.map(String.init).joined(separator: ",")
                 try? client?.send(NativeEvent.error(message: "action shortcut unavailable: \(names)"))
             }
+        case .setWisp:
+            break // wired in the Wisp panel step
         case .quit:
             exitCleanly(0)
         case .unknown:

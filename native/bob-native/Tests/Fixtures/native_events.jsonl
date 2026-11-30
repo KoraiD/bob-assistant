@@ -1,4 +1,4 @@
-{"type":"hello","version":6,"pid":4242}
+{"type":"hello","version":7,"pid":4242}
 {"type":"permissions","accessibility":true,"microphone":"granted","screen_recording":false}
 {"type":"permissions","accessibility":false,"microphone":"undetermined","screen_recording":true}
 {"type":"focus","app_bundle_id":"com.apple.TextEdit","app_name":"TextEdit","secure":false,"editable":true}
@@ -37,3 +37,6 @@
 {"type":"edit","kind":"backspace"}
 {"type":"edit","kind":"other"}
 {"type":"quit_requested"}
+{"type":"wisp_moved","display":"d1","x":1200.5,"y":300.0}
+{"type":"wisp_action","kind":"toggle_feature","value":"ghost"}
+{"type":"wisp_action","kind":"open_panel"}

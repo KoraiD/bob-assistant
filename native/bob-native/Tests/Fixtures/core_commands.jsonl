@@ -1,4 +1,4 @@
-{"type":"hello_ack","version":6}
+{"type":"hello_ack","version":7}
 {"type":"reject","reason":"protocol version mismatch: core 3, helper 2"}
 {"type":"show_chip","text":" the quick brown","anchor":{"x":120.5,"y":340.25,"width":1.5,"height":18.0}}
 {"type":"hide_chip"}
@@ -32,3 +32,5 @@
 {"type":"post_key","key":"shift_tab"}
 {"type":"set_hotkey","hotkey":null}
 {"type":"set_ghost_keys","accept_word":{"key_code":48,"modifiers":["option"]},"accept_all":null,"dismiss":{"key_code":122,"modifiers":[]}}
+{"type":"set_wisp","enabled":true,"hide_for_sharing":false,"voice_function":"edit_selection","hotkey":{"key_code":49,"modifiers":["control","option"]},"positions":[{"display":"d1","x":1200.5,"y":300.0}],"switches":{"ghost":true,"selection":true,"dictation":false,"paused":false}}
+{"type":"set_wisp","enabled":false,"hide_for_sharing":true,"voice_function":"dictate","hotkey":null,"positions":[],"switches":{"ghost":false,"selection":false,"dictation":false,"paused":true}}

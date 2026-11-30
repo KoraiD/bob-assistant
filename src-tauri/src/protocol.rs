@@ -24,7 +24,8 @@ use std::fmt;
 /// v6: configurable shortcuts. `set_hotkey` takes an optional hotkey (null = off) and `set_ghost_keys` remaps
 /// the three Ghost Text keys. The `Key` names `tab`, `shift_tab` and `escape` are ROLES (accept word, accept
 /// all, dismiss), not physical keys.
-pub const PROTOCOL_VERSION: u32 = 6;
+/// v7: the Wisp, an optional floating assistant (`set_wisp`, `wisp_moved`, `wisp_action`).
+pub const PROTOCOL_VERSION: u32 = 7;
 
 /// Longest accepted line in bytes. Longer lines are dropped, not buffered without bound.
 pub const MAX_LINE_BYTES: usize = 1 << 20;
@@ -108,6 +109,21 @@ pub struct ActionHotkey {
     pub hotkey: Hotkey,
 }
 
+/// Where the Wisp sits on one display (protocol v7). `display` is an opaque id the helper made up.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WispPosition {
+    pub display: String,
+    pub x: f64,
+    pub y: f64,
+}
+/// The switches the Wisp's panel shows, so it never disagrees with the Settings cards (protocol v7).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct WispSwitches {
+    pub ghost: bool,
+    pub selection: bool,
+    pub dictation: bool,
+    pub paused: bool,
+}
 /// What the dictation orb shows (VD-3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -246,6 +262,20 @@ pub enum NativeEvent {
     InsertRefused {
         reason: String,
     },
+    /// The user dragged the Wisp to `x`, `y` on display `display` (protocol v7).
+    WispMoved {
+        display: String,
+        x: f64,
+        y: f64,
+    },
+    /// The user did something in the Wisp's panel (protocol v7). `kind` is "toggle_feature" (`value`: ghost,
+    /// selection or dictation), "pause" (`value`: "hour", "tomorrow", "resume"), "open_panel" (`value`: a main
+    /// window panel name) or "voice_function" (`value`: "dictate" or "edit_selection").
+    WispAction {
+        kind: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        value: Option<String>,
+    },
     /// A captured key press (GT-10 to GT-12). Never sent while capture is off (GT-13).
     Key {
         key: Key,
@@ -367,6 +397,16 @@ pub enum CoreCommand {
     Orb {
         state: OrbState,
         text: Option<String>,
+    },
+    /// Configure the Wisp, the optional floating assistant (protocol v7). `enabled: false` removes it and the
+    /// dictation orb is used again. `voice_function` is "dictate" or "edit_selection".
+    SetWisp {
+        enabled: bool,
+        hide_for_sharing: bool,
+        voice_function: String,
+        hotkey: Option<Hotkey>,
+        positions: Vec<WispPosition>,
+        switches: WispSwitches,
     },
     Quit,
     /// Any `type` this build does not know.
@@ -496,6 +536,22 @@ impl fmt::Debug for CoreCommand {
                 .debug_struct("Orb")
                 .field("state", state)
                 .field("text", &text.as_deref().map(chars))
+                .finish(),
+            C::SetWisp {
+                enabled,
+                hide_for_sharing,
+                voice_function,
+                hotkey,
+                positions,
+                switches,
+            } => f
+                .debug_struct("SetWisp")
+                .field("enabled", enabled)
+                .field("hide_for_sharing", hide_for_sharing)
+                .field("voice_function", voice_function)
+                .field("hotkey", hotkey)
+                .field("positions", &positions.len())
+                .field("switches", switches)
                 .finish(),
             C::Quit => f.write_str("Quit"),
             C::Unknown => f.write_str("Unknown"),
@@ -656,6 +712,17 @@ impl fmt::Debug for NativeEvent {
                 .debug_struct("Key")
                 .field("key", key)
                 .field("shown_chars", &shown.as_ref().map(|s| s.chars().count()))
+                .finish(),
+            NativeEvent::WispMoved { display, x, y } => f
+                .debug_struct("WispMoved")
+                .field("display_chars", &display.chars().count())
+                .field("x", x)
+                .field("y", y)
+                .finish(),
+            NativeEvent::WispAction { kind, value } => f
+                .debug_struct("WispAction")
+                .field("kind", kind)
+                .field("value", value)
                 .finish(),
             NativeEvent::Unknown => f.write_str("Unknown"),
         }
