@@ -185,3 +185,17 @@ BOB checks the focused field before it types (a dictation, a Ghost accept, a typ
 type and the orb says why. Before, it typed anyway, which could put text into a password field whose type could not
 be read. Apps without Accessibility get no Ghost Text either way; for dictation there, the text stays in Type Last
 Dictation Again (menu bar) or Copy last dictation for two minutes.
+
+## The Wisp (phase 1, owner checks)
+Not yet run on a real Mac; record the results here.
+| Check | Result |
+|---|---|
+| The ghost shows over a full-screen app and on every Space | |
+| Second display: drag across, unplug it, plug it back (the ghost stays reachable and returns to its place) | |
+| Click the ghost while typing in TextEdit: no character is lost and TextEdit keeps the keyboard | |
+| Panel buttons work on the first click, Esc closes the panel, clicking in another app closes it | |
+| Dictate with each voice function; Edit selection with nothing selected types nothing | |
+| Turn the Wisp off: the dictation orb is back, the ghost and its shortcut are gone | |
+| Sleep and wake, Reduce Motion on | |
+| Idle CPU with the ghost shown (Activity Monitor, 1 minute) against budget FA-23 (< 1%) | |
+| `make test-bench ARGS="--wisp --minutes 20 --seed 7201"`: findings per 1000 keys unchanged | |

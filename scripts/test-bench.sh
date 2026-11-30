@@ -2,7 +2,7 @@
 # Run the BOB Test Bench: a test copy of BOB (separate profile in /tmp/bob-test) suggests while the Test Bench
 # types like a person into its own editor, and every step is checked.
 #
-#   scripts/test-bench.sh [--brain fake|builtin] [--minutes 5] [--seed N] [--profiles plain,smart,late] [--bob-first]
+#   scripts/test-bench.sh [--brain fake|builtin] [--minutes 5] [--seed N] [--profiles plain,smart,late] [--bob-first] [--wisp]
 #
 # Before you start: quit your own BOB (the Test Bench refuses to run while it runs) and build the dev app
 # (`make app`). The first run asks for Accessibility for "BOB Test Bench" (System Settings > Privacy & Security
@@ -13,10 +13,12 @@
 # so the Accessibility switch survives rebuilds (ad hoc signing otherwise).
 #   --brain fake     a local fake brain that continues corpus sentences (default; quick and repeatable)
 #   --brain builtin  the built-in model, as you use BOB (realistic suggestions and timing)
+#   --wisp           the test BOB runs with the Wisp (floating ghost) on, to check that it changes nothing
+#                    about typing: the findings per 1000 keys must stay as without it
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-brain=fake minutes=5 seed=$(( $(date +%s) % 100000 )) profiles=plain,smart,late bob_first=0
+brain=fake minutes=5 seed=$(( $(date +%s) % 100000 )) profiles=plain,smart,late bob_first=0 wisp=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --brain) brain=$2; shift 2 ;;
@@ -24,7 +26,8 @@ while [ $# -gt 0 ]; do
     --seed) seed=$2; shift 2 ;;
     --profiles) profiles=$2; shift 2 ;;
     --bob-first) bob_first=1; shift ;;  # reproduces GT-12: the test BOB never sees the bench
-    *) sed -n '2,15p' "$0"; exit 64 ;;
+    --wisp) wisp=1; shift ;;
+    *) sed -n '2,17p' "$0"; exit 64 ;;
   esac
 done
 case "$brain" in fake|builtin) ;; *) echo "--brain must be fake or builtin"; exit 64 ;; esac
@@ -73,6 +76,9 @@ echo '{"enabled": false}' > "$cfg/dictation-settings.json"
 # Selection Actions on Ctrl+Opt+Cmd+J, away from the usual Cmd+Shift+J.
 echo '{"hotkey": {"key_code": 38, "modifiers": ["control", "option", "cmd"]}}' > "$cfg/selection-settings.json"
 echo '{"open_window_at_launch": false}' > "$cfg/app-settings.json"
+if [ "$wisp" = 1 ]; then
+  echo '{"enabled": true}' > "$cfg/wisp-settings.json"
+fi
 
 fake_pid=""
 cleanup() {

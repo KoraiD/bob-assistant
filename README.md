@@ -43,6 +43,11 @@ Hold `⌥Space` (or tap it), speak, and clean text appears at the cursor. Speak 
 Use BOB's built-in local model, Ollama, LM Studio, or a cloud service. Each brain is labeled, and personal context
 goes only to the brains you allow. API keys stay in the macOS Keychain.
 
+### The Wisp: a ghost that stays within reach (optional)
+Turn it on in Settings > Wisp and a small ghost floats above your apps. Click it (or press `⌃⌥Space`) for switches
+for Ghost Text, Selection Actions and Voice Dictation, a pause button and quick links. It shows dictation in
+place of the usual orb, and you choose what the dictation key does: type what you say, or treat it as an
+instruction for the selected text. It reads nothing from your screen.
 ### Personalize, Shortcuts and AI agents
 
 Tell BOB who you are and how you write (a Markdown profile), choose what it may see, and change or disable any

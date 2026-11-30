@@ -57,6 +57,14 @@ feature that changes the answer.
 | Separate profile (`BOB_HOME`, for testing; development builds only) | its settings, logs, keys and sockets stay under that folder and a separate Keychain service; only downloaded models and the window's theme are shared with your BOB | yes, in that folder |
 | API keys | macOS Keychain | yes |
 
+## The Wisp (optional floating ghost)
+Off by default (Settings > Wisp). It draws a small ghost on your screen and a panel with BOB's switches. It reads
+nothing from your screen, windows or apps, sends no text anywhere and adds no request. What it stores: whether it
+is on, which function the dictation key has, two hide options and where you dropped it on each display, in
+`wisp-settings.json` (only you can read it). "Hide from screen sharing" keeps the ghost and its panel out of
+screenshots and recordings. With the Wisp on and the dictation key set to "Edit selection", what you say is an
+instruction for the selected text and goes to your Selection Actions brain, as a voice edit always did. Later
+phases (asking about your screen) will be described here before they ship.
 ## Update check
 - One HTTPS GET of the public releases list of this project on GitHub, only when you click "Check for updates" in Settings, or once a day while BOB runs if you turn on "Check automatically" (off by default; with it off BOB makes no request).
 - GitHub sees your IP address and the User-Agent `BOB/<version>`. Nothing else is sent: no cookies, account, identifier or settings.

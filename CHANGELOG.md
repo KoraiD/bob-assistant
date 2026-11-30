@@ -4,6 +4,12 @@ All notable changes to BOB. The format follows [Keep a Changelog](https://keepac
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Added
+- The Wisp, an optional floating ghost (Settings > Wisp, off by default). It stays above your apps on every
+  Space, can be dragged to a screen edge, and opens a panel with switches for Ghost Text, Selection Actions and
+  Voice Dictation, a pause button and links to BOB's panels. While it is on it shows dictation instead of the
+  orb, and you choose what the dictation key does: type what you say, or use it as an instruction for the
+  selected text. It reads nothing from your screen. Its shortcut is Control+Option+Space (Settings > Shortcuts).
 ## [0.5.0-beta.4] - 2026-11-30
 A beta build with a fix for reopening the window.
 ### Fixed

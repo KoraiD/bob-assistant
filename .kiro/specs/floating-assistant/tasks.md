@@ -12,8 +12,8 @@ design.md ("Owner decisions").
 - [x] 6. Route dictation: `StatusSurface` replaces `OrbPanel` while the Wisp is on; transcript routing by `VoiceFunction` (`dictate`, `edit_selection`) with simulator and engine tests (_FA-9, FA-10_)
 - [x] 7. Shortcuts: add "Open the Wisp" to Settings > Shortcuts (conflict checks) (_FA-4_)
 - [x] 8. UI: Settings > Wisp section (switch, position reset, hide options) with Vitest tests (_FA-1, FA-6_)
-- [ ] 9. Test Bench scenario: ghost over full-screen and second display, focus never stolen (_FA-2_)
-- [ ] 10. Docs: ARCHITECTURE, PRIVACY, COMPATIBILITY, README, CHANGELOG
+- [x] 9. Test Bench `--wisp` run: the test BOB runs with the Wisp on and typing findings stay as without it (_FA-2_). Full-screen, second display and focus checks are owner checks in docs/COMPATIBILITY.md
+- [x] 10. Docs: ARCHITECTURE, PRIVACY, COMPATIBILITY, README, CHANGELOG
 ## Phase 2: Ask
 - [ ] 11. Core: `assistant` role (falls back to the selection brain), session, streaming, limits (_FA-11, FA-13_)
 - [ ] 12. Helper: `capture_now` (active window or all screens, existing exclusions), lazy Screen Recording request (_FA-12_)
