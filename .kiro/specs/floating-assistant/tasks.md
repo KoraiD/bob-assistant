@@ -1,23 +1,23 @@
 # Floating assistant: tasks
-Tick a box in the same commit as the code. Phases ship behind the Companion switch (FA-1). Owner decisions in
+Tick a box in the same commit as the code. Phases ship behind the Wisp switch (FA-1). Owner decisions in
 design.md "Open questions" come first.
-- [ ] 0. Owner decisions: name, default shortcut, voice function rule, cloud screen text default (design.md)
+- [x] 0. Owner decisions: name Wisp, shortcut Control+Option+Space, selector decides the voice function, cloud screen text off by default with a per-brain option (design.md)
 ## Phase 1: Widget
 - [ ] 1. Protocol v7 (companion messages) with shared fixtures and Swift and Rust codec tests (_FA-2, FA-5_)
-- [ ] 2. Core: `companion.rs` settings (off by default, persisted, sanitized), commands, `VoiceFunction`; tests (_FA-1, FA-8_)
-- [ ] 3. Helper: `CompanionLayout` pure logic (edge snap, per-display positions, clamp) with Swift tests (_FA-3_)
-- [ ] 4. Helper: `CompanionPanel` ghost (non-activating, all Spaces, full screen, drag, states, Reduce Motion, hide for sharing) (_FA-2, FA-5, FA-6, FA-7_)
+- [ ] 2. Core: `wisp.rs` settings (off by default, persisted, sanitized), commands, `VoiceFunction`; tests (_FA-1, FA-8_)
+- [ ] 3. Helper: `WispLayout` pure logic (edge snap, per-display positions, clamp) with Swift tests (_FA-3_)
+- [ ] 4. Helper: `WispPanel` ghost (non-activating, all Spaces, full screen, drag, states, Reduce Motion, hide for sharing) (_FA-2, FA-5, FA-6, FA-7_)
   - [ ] 4.1 Measure idle CPU and panel open latency; record in docs/PERFORMANCE.md (_FA-23_)
 - [ ] 5. Helper: SwiftUI panel (switches, voice function selector, panel shortcuts, Esc to close) (_FA-4_)
-- [ ] 6. Route dictation: `StatusSurface` replaces `OrbPanel` while the Companion is on; transcript routing by `VoiceFunction` (`dictate`, `edit_selection`) with simulator and engine tests (_FA-9, FA-10_)
-- [ ] 7. Shortcuts: add "Open the Companion" to Settings > Shortcuts (conflict checks) (_FA-4_)
-- [ ] 8. UI: Settings > Companion section (switch, position reset, hide options) with Vitest tests (_FA-1, FA-6_)
+- [ ] 6. Route dictation: `StatusSurface` replaces `OrbPanel` while the Wisp is on; transcript routing by `VoiceFunction` (`dictate`, `edit_selection`) with simulator and engine tests (_FA-9, FA-10_)
+- [ ] 7. Shortcuts: add "Open the Wisp" to Settings > Shortcuts (conflict checks) (_FA-4_)
+- [ ] 8. UI: Settings > Wisp section (switch, position reset, hide options) with Vitest tests (_FA-1, FA-6_)
 - [ ] 9. Test Bench scenario: ghost over full-screen and second display, focus never stolen (_FA-2_)
 - [ ] 10. Docs: ARCHITECTURE, PRIVACY, COMPATIBILITY, README, CHANGELOG
 ## Phase 2: Ask
 - [ ] 11. Core: `assistant` role (falls back to the selection brain), session, streaming, limits (_FA-11, FA-13_)
 - [ ] 12. Helper: `capture_now` (active window or all screens, existing exclusions), lazy Screen Recording request (_FA-12_)
-- [ ] 13. Context assembly with untrusted fencing, redaction, cloud checks; property tests (_FA-13, FA-15_)
+- [ ] 13. Context assembly with untrusted fencing, redaction, cloud checks; per-brain screen text option (default off for cloud) in the registry and Brains UI; property tests (_FA-13, FA-13a, FA-15_)
 - [ ] 14. Panel: input, attach chips, streaming answer, insert and copy through `InsertGuard` (_FA-4, FA-11, FA-14_)
 - [ ] 15. `ask` voice function: transcript to the assistant; spoken questions end to end (_FA-8, FA-9_)
 - [ ] 16. Activity trail entries (metadata only) and usage stats (_FA-21_)

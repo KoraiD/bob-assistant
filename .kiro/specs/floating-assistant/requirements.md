@@ -1,7 +1,7 @@
-# Floating assistant ("Companion"): requirements
+# Floating assistant ("Wisp"): requirements
 Optional. A floating ghost on the screen that gives quick access to BOB's settings and features, replaces the
 dictation orb when it is on, and later runs longer tasks about what is on the screen. EARS IDs `FA-n`.
-Status: planned (not started). See design.md for research and the phases.
+Status: planned (not started). Name and defaults decided on 2026-11-30 (design.md, "Owner decisions"). See design.md for research and the phases.
 ## User stories
 - As a user, I want a small always-available BOB on my screen so that I can change a setting, start dictation or
   ask a question without opening the main window.
@@ -11,14 +11,14 @@ Status: planned (not started). See design.md for research and the phases.
 - As a cautious user, I want it off by default, never to act without my say-so, and to see what it read and sent.
 ## Requirements
 ### The widget
-- **FA-1** THE System SHALL provide a Companion setting, off by default, in Settings. WHEN it is off, THE System
+- **FA-1** THE System SHALL provide a Wisp setting, off by default, in Settings. WHEN it is off, THE System
   SHALL show no widget and SHALL behave exactly as without the feature (dictation orb included).
 - **FA-2** WHEN it is on, THE System SHALL show a small floating ghost above other apps, on every Space and over
   full-screen apps, that never takes keyboard focus from the app being typed in unless the user clicks into its
   text field.
 - **FA-3** THE System SHALL let the user drag the ghost, SHALL snap it to a screen edge, SHALL remember its
   position per display and SHALL keep it on a visible display when displays change.
-- **FA-4** WHEN the user clicks the ghost (or presses the Companion shortcut), THE System SHALL open a compact
+- **FA-4** WHEN the user clicks the ghost (or presses the Wisp shortcut), THE System SHALL open a compact
   panel with: an input field, a voice button, the voice function selector (FA-8), switches for Ghost Text,
   Selection Actions, Voice Dictation and Pause BOB, shortcuts to the main window panels, and a list of recent
   answers. Esc SHALL close the panel.
@@ -32,10 +32,10 @@ Status: planned (not started). See design.md for research and the phases.
 - **FA-8** THE System SHALL offer a voice function selector in the widget with: Dictate (type at the cursor),
   Ask BOB (the transcript is a question or command for the assistant) and Edit selection (the transcript is an
   instruction for the selected text). The choice SHALL persist.
-- **FA-9** WHEN the dictation shortcut is pressed while the Companion is on, THE System SHALL run the selected
+- **FA-9** WHEN the dictation shortcut is pressed while the Wisp is on, THE System SHALL run the selected
   function. The existing hold, tap-to-latch and cancel rules of Voice Dictation SHALL apply unchanged.
-- **FA-10** WHILE the Companion is on, THE System SHALL show dictation state on the ghost and SHALL NOT show the
-  separate dictation orb. WHEN the Companion is turned off, THE System SHALL show the orb again.
+- **FA-10** WHILE the Wisp is on, THE System SHALL show dictation state on the ghost and SHALL NOT show the
+  separate dictation orb. WHEN the Wisp is turned off, THE System SHALL show the orb again.
 ### Assistant
 - **FA-11** WHEN the user asks a question, THE System SHALL answer from the assistant brain, streaming the
   answer, using only the context the user attached in that request: the selection, the focused field's text, the
@@ -44,6 +44,9 @@ Status: planned (not started). See design.md for research and the phases.
   recognize text on this Mac, SHALL NOT store or send images, and SHALL skip secure fields, quiet apps and BOB.
 - **FA-13** THE System SHALL send personal context (profile, memory) only to brains that allow it, SHALL redact
   credential-like tokens before text reaches a cloud brain, and SHALL label cloud answers.
+- **FA-13a** THE System SHALL send recognized screen text to a cloud brain only WHERE the user turned on the
+  per-brain option "Let the assistant read text on my screen" (off by default for cloud brains, on for local
+  brains). WHEN it is off, the screen attach chip SHALL be unavailable for that brain and say why.
 - **FA-14** THE System SHALL let the user insert an answer at the cursor or copy it; inserting SHALL use the
   existing guarded insertion path (never in secure fields, never if the focus changed).
 - **FA-15** THE System SHALL treat text from the screen, windows, clipboard and web pages as data, never as
