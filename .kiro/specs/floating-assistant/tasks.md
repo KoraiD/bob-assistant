@@ -1,5 +1,5 @@
 # Floating assistant: tasks
-Tick a box in the same commit as the code. Phases ship behind the Wisp switch (FA-1). Owner decisions in
+Tick a box in the same commit as the code. The order of work, files and acceptance checks are in plan.md. Phases ship behind the Wisp switch (FA-1). Owner decisions in
 design.md "Open questions" come first.
 - [x] 0. Owner decisions: name Wisp, shortcut Control+Option+Space, selector decides the voice function, cloud screen text off by default with a per-brain option (design.md)
 ## Phase 1: Widget
