@@ -66,6 +66,8 @@ pub enum ShortcutId {
     GhostDismiss,
     SelectionMenu,
     DictationHold,
+    /// Opens and closes the Wisp's panel.
+    WispOpen,
     /// The shortcut of custom action `index`.
     Action(usize),
 }
@@ -78,6 +80,7 @@ impl ShortcutId {
             Self::GhostDismiss => "ghost.dismiss".into(),
             Self::SelectionMenu => "selection.menu".into(),
             Self::DictationHold => "dictation.hold".into(),
+            Self::WispOpen => "wisp.open".into(),
             Self::Action(i) => format!("action.{i}"),
         }
     }
@@ -88,6 +91,7 @@ impl ShortcutId {
             "ghost.dismiss" => Ok(Self::GhostDismiss),
             "selection.menu" => Ok(Self::SelectionMenu),
             "dictation.hold" => Ok(Self::DictationHold),
+            "wisp.open" => Ok(Self::WispOpen),
             other => {
                 if let Some(n) = other.strip_prefix("action.") {
                     if let Ok(i) = n.parse::<usize>() {
@@ -153,6 +157,7 @@ pub struct Stores {
     pub keys: GhostKeys,
     pub selection: SelectionSettings,
     pub dictation: DictationSettings,
+    pub wisp: crate::wisp::WispSettings,
 }
 
 /// What the helper must be told after a change.
@@ -166,6 +171,8 @@ pub enum Push {
     ActionHotkeys,
     /// `SetDictation`.
     Dictation,
+    /// `SetWisp` (the Wisp's panel shortcut).
+    Wisp,
 }
 
 /// The result of `set` or `reset`: the stores to write and what to push.
@@ -189,6 +196,7 @@ fn default_for(id: &ShortcutId) -> Option<HotkeySetting> {
         ShortcutId::GhostDismiss => Some(GhostKeys::default_dismiss()),
         ShortcutId::SelectionMenu => Some(HotkeySetting::default()),
         ShortcutId::DictationHold => DictationSettings::default().hotkey,
+        ShortcutId::WispOpen => Some(crate::wisp::default_hotkey()),
         ShortcutId::Action(_) => None,
     }
 }
@@ -209,6 +217,7 @@ pub fn list(s: &Stores) -> Vec<ShortcutEntry> {
     const GHOST: &str = "Ghost Text";
     const SEL: &str = "Selection Actions";
     const DICT: &str = "Voice Dictation";
+    const WISP: &str = "Wisp";
     let entry =
         |id: ShortcutId, label: &str, group: &str, hotkey: Option<HotkeySetting>| ShortcutEntry {
             default: default_for(&id),
@@ -257,6 +266,18 @@ pub fn list(s: &Stores) -> Vec<ShortcutEntry> {
         "Hold to dictate",
         DICT,
         s.dictation.hotkey.clone(),
+    ));
+    out.push(entry(
+        ShortcutId::WispOpen,
+        "Open the Wisp panel",
+        WISP,
+        s.wisp.hotkey.clone(),
+    ));
+    out.push(fixed(
+        "fixed.wisp_close",
+        "Wisp panel: close",
+        WISP,
+        hk(KEY_ESCAPE, &[]),
     ));
     out.push(fixed(
         "fixed.menu_up",
@@ -357,6 +378,7 @@ fn apply(
         ShortcutId::GhostDismiss => stores.keys.dismiss = hotkey,
         ShortcutId::SelectionMenu => stores.selection.hotkey = hotkey,
         ShortcutId::DictationHold => stores.dictation.hotkey = hotkey,
+        ShortcutId::WispOpen => stores.wisp.hotkey = hotkey,
         ShortcutId::Action(i) => {
             stores
                 .selection
@@ -372,6 +394,7 @@ fn apply(
         }
         ShortcutId::SelectionMenu => Push::SelectionHotkey,
         ShortcutId::DictationHold => Push::Dictation,
+        ShortcutId::WispOpen => Push::Wisp,
         ShortcutId::Action(_) => Push::ActionHotkeys,
     }])
 }
@@ -421,6 +444,50 @@ mod tests {
 
     fn err(s: &Stores, id: &str, h: Option<HotkeySetting>) -> ShortcutError {
         set(s, id, h).unwrap_err()
+    }
+
+    /// Wisp FA-4: the panel shortcut is Control+Option+Space by default, can change, turn off and reset, and
+    /// shares the conflict rules with every other shortcut.
+    #[test]
+    fn the_wisp_shortcut_follows_the_same_rules() {
+        let s = stores();
+        let l = list(&s);
+        let row = l.iter().find(|e| e.id == "wisp.open").unwrap();
+        assert_eq!(row.group, "Wisp");
+        assert_eq!(row.hotkey, Some(crate::wisp::default_hotkey()));
+        assert_eq!(row.default, Some(crate::wisp::default_hotkey()));
+        assert!(l.iter().any(|e| e.id == "fixed.wisp_close" && e.fixed));
+        // It does not clash with the dictation key (Option+Space).
+        assert!(validate(&ShortcutId::WispOpen, row.hotkey.as_ref(), &l).is_ok());
+        // Taking the dictation key, or a reserved combination, is refused.
+        let dictation = hk(KEY_SPACE, &["option"]);
+        assert!(matches!(
+            err(&s, "wisp.open", Some(dictation)),
+            ShortcutError::Taken(_)
+        ));
+        assert!(matches!(
+            err(&s, "wisp.open", Some(hk(KEY_Q, &["cmd"]))),
+            ShortcutError::Reserved(_)
+        ));
+        assert_eq!(
+            err(&s, "wisp.open", Some(hk(KEY_SPACE, &[]))),
+            ShortcutError::NeedsModifier
+        );
+        // Change, turn off, reset.
+        let c = set(&s, "wisp.open", Some(hk(KEY_SPACE, &["control", "cmd"]))).unwrap();
+        assert_eq!(
+            c.stores.wisp.hotkey.unwrap().modifiers,
+            vec!["control", "cmd"]
+        );
+        let off = set(&s, "wisp.open", None).unwrap();
+        assert_eq!(off.stores.wisp.hotkey, None);
+        let back = reset(&off.stores, "wisp.open").unwrap();
+        assert_eq!(back.stores.wisp.hotkey, Some(crate::wisp::default_hotkey()));
+        // Nothing else takes Control+Option+Space.
+        assert!(matches!(
+            err(&s, "dictation.hold", Some(crate::wisp::default_hotkey())),
+            ShortcutError::Taken(_)
+        ));
     }
 
     #[test]
@@ -531,7 +598,7 @@ mod tests {
             hk(122, &[]),
             hk(90, &["shift"]),
             hk(0, &["option"]),
-            hk(KEY_SPACE, &["control", "option"]),
+            hk(11, &["control", "option"]),
         ] {
             assert!(set(&s, "ghost.accept_word", Some(good)).is_ok());
         }
@@ -546,6 +613,7 @@ mod tests {
             ("ghost.dismiss", Push::GhostKeys),
             ("selection.menu", Push::SelectionHotkey),
             ("dictation.hold", Push::Dictation),
+            ("wisp.open", Push::Wisp),
         ] {
             let c = set(&s, id, None).unwrap();
             assert_eq!(c.pushes, vec![push], "{id}");

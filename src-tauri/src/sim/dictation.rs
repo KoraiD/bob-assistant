@@ -44,6 +44,8 @@ pub struct Config {
     pub cleanup: Cleanup,
     pub tap_to_toggle: bool,
     pub episodes: usize,
+    /// Run with the Wisp on and this voice function (spec floating-assistant FA-9); `None`: no Wisp.
+    pub wisp: Option<crate::wisp::VoiceFunction>,
 }
 
 #[derive(Debug, Default)]
@@ -110,6 +112,7 @@ struct World {
     /// The selection when the current recording started (what a voice edit runs on).
     recording_over: Option<String>,
     grants: VecDeque<Grant>,
+    wisp: Option<crate::wisp::VoiceFunction>,
     dictation: DictationHandle,
     selection_engine: SelectionHandle,
     log: Vec<Line>,
@@ -238,12 +241,20 @@ impl World {
                         String::new()
                     };
                     if speech {
-                        self.grants.push_back(match &self.recording_over {
-                            Some(selected) => Grant::VoiceEdit {
-                                selected: selected.clone(),
-                            },
-                            None => Grant::Insert,
-                        });
+                        use crate::wisp::VoiceFunction as F;
+                        match (self.wisp, &self.recording_over) {
+                            // No Wisp: speaking over a selection is a voice edit, else it is typed.
+                            (None, Some(selected)) | (Some(F::EditSelection), Some(selected)) => {
+                                self.grants.push_back(Grant::VoiceEdit {
+                                    selected: selected.clone(),
+                                })
+                            }
+                            (None, None) | (Some(F::Dictate), _) => {
+                                self.grants.push_back(Grant::Insert)
+                            }
+                            // Edit selection with nothing selected: nothing may be typed or replaced.
+                            (Some(F::EditSelection), None) => {}
+                        }
                     }
                     let delay = Duration::from_millis(rng.random_range(200..900));
                     self.send_later(
@@ -397,6 +408,16 @@ pub async fn run(config: Config) -> Report {
         models_dir.clone(),
         Some(selection_engine.clone()),
     );
+    if let Some(function) = config.wisp {
+        let w = crate::wisp::WispHandle::new(None);
+        w.set(crate::wisp::WispSettings {
+            enabled: true,
+            voice_function: function,
+            ..Default::default()
+        })
+        .expect("in-memory settings");
+        dictation.attach_wisp(w);
+    }
     dictation
         .set_settings(DictationSettings {
             cleanup: config.cleanup,
@@ -420,6 +441,7 @@ pub async fn run(config: Config) -> Report {
         canary: format!("Dq{}vk", config.seed),
         recording_over: None,
         grants: VecDeque::new(),
+        wisp: config.wisp,
         dictation,
         selection_engine,
         log: vec![],
@@ -530,7 +552,47 @@ mod tests {
             cleanup,
             tap_to_toggle: seed.is_multiple_of(3),
             episodes: 20,
+            wisp: None,
         }
+    }
+    fn with_wisp(seed: u64, function: crate::wisp::VoiceFunction) -> Config {
+        Config {
+            wisp: Some(function),
+            ..config(seed, false)
+        }
+    }
+
+    /// FA-9: with the Wisp on, Dictate always types and never edits; Edit selection only ever edits a
+    /// selection and never types (also when nothing is selected); never in a password field.
+    #[tokio::test(start_paused = true)]
+    async fn the_wisps_voice_function_decides_what_happens() {
+        use crate::wisp::VoiceFunction as F;
+        crate::logging::capture::start();
+        let (mut typed, mut edits) = (0, 0);
+        for seed in 0..12 {
+            let r = run(with_wisp(seed, F::Dictate)).await;
+            assert!(
+                r.defects.is_empty(),
+                "dictate, seed {seed}: {:?}\n{}",
+                r.defects,
+                r.timeline()
+            );
+            assert_eq!(r.voice_edits, 0, "dictate must never edit (seed {seed})");
+            typed += r.inserted;
+            let r = run(with_wisp(seed, F::EditSelection)).await;
+            assert!(
+                r.defects.is_empty(),
+                "edit, seed {seed}: {:?}\n{}",
+                r.defects,
+                r.timeline()
+            );
+            assert_eq!(
+                r.inserted, 0,
+                "edit selection must never type (seed {seed})"
+            );
+            edits += r.voice_edits;
+        }
+        assert!(typed > 10 && edits > 0, "typed {typed}, edits {edits}");
     }
 
     /// Random dictation sessions with a local brain: every insertion and voice edit is one the user asked

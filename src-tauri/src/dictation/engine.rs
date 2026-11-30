@@ -39,6 +39,7 @@ pub const SECURE_INPUT_HELP: &str =
     "BOB does not type while macOS secure input is on (a password field or a protected app has the keyboard).";
 pub const UNREADABLE_HELP: &str =
     "BOB could not check the field at the cursor, so it did not type.";
+pub const SELECT_FIRST_HELP: &str = "Select some text first, then say what to change.";
 pub const CHECKING_HELP: &str = "BOB is checking the dictation model; try again in a moment.";
 pub const DAMAGED_HELP: &str =
     "The dictation model changed after it was downloaded, so BOB deleted it. Download it again.";
@@ -71,6 +72,8 @@ struct Shared {
     last: Mutex<Option<(String, Instant)>>,
     /// Tells the engine when a model check finishes, so it sends the helper its model.
     wake: mpsc::WeakUnboundedSender<In>,
+    /// The Wisp, when there is one: while it is on, the dictation key follows its voice function.
+    wisp: Mutex<Option<crate::wisp::WispHandle>>,
 }
 
 impl Shared {
@@ -115,6 +118,15 @@ impl Shared {
         }
     }
 
+    /// The Wisp's voice function while the Wisp is on (FA-9); `None`: dictation works as it always did.
+    fn wisp_function(&self) -> Option<crate::wisp::VoiceFunction> {
+        self.wisp
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .as_ref()
+            .and_then(crate::wisp::WispHandle::voice_function)
+    }
+
     fn command(&self) -> CoreCommand {
         let s = self.settings();
         CoreCommand::SetDictation {
@@ -143,6 +155,15 @@ pub struct DictationHandle {
 impl DictationHandle {
     pub fn native(&self, ev: NativeEvent) {
         let _ = self.tx.send(In::Native(ev));
+    }
+
+    /// Let the Wisp decide what the dictation key does while it is on.
+    pub fn attach_wisp(&self, wisp: crate::wisp::WispHandle) {
+        *self
+            .shared
+            .wisp
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(wisp);
     }
 
     pub fn settings(&self) -> DictationSettings {
@@ -253,6 +274,7 @@ pub fn spawn(
         unloaded: AtomicBool::new(false),
         last: Mutex::new(None),
         wake: tx.downgrade(),
+        wisp: Mutex::new(None),
     });
     let engine = Engine {
         brains,
@@ -337,11 +359,21 @@ impl Engine {
             ..Config::default()
         };
         // A voice-edit instruction is used as spoken; the selection brain does the rewriting.
-        let cleanup = s.cleanup.task().is_some() && self.pending_selection.is_none();
+        let cleanup = s.cleanup.task().is_some() && !self.is_voice_edit();
         let (next, outputs) = machine::step(&self.state, input, cfg, cleanup);
         self.state = next;
         for o in outputs {
             self.apply(o);
+        }
+    }
+
+    /// Whether the transcript being made is an instruction for selected text (a voice edit) and not text to
+    /// type. Wisp off: yes when text was selected, as it always was. Wisp on: the voice function decides.
+    fn is_voice_edit(&self) -> bool {
+        match self.shared.wisp_function() {
+            None => self.pending_selection.is_some(),
+            Some(crate::wisp::VoiceFunction::Dictate) => false,
+            Some(crate::wisp::VoiceFunction::EditSelection) => true,
         }
     }
 
@@ -617,11 +649,34 @@ impl Engine {
             }
             Output::Insert(text) => {
                 self.last_used = Instant::now();
-                if let Some(selected) = self.pending_selection.take() {
-                    if let Some(sel) = &self.selection {
+                let selected = self.pending_selection.take();
+                match self.shared.wisp_function() {
+                    // Wisp off: speaking over a selection edits it, as before.
+                    None => {
+                        if let Some(selected) = selected {
+                            if let Some(sel) = &self.selection {
+                                self.released_at = None;
+                                self.stats(|s| s.dictations += 1);
+                                sel.voice_edit(selected, text);
+                                return;
+                            }
+                        }
+                    }
+                    // The text is typed, over the selection if there is one, as normal dictation does.
+                    Some(crate::wisp::VoiceFunction::Dictate) => {}
+                    Some(crate::wisp::VoiceFunction::EditSelection) => {
                         self.released_at = None;
-                        self.stats(|s| s.dictations += 1);
-                        sel.voice_edit(selected, text);
+                        match (selected, &self.selection) {
+                            (Some(selected), Some(sel)) => {
+                                self.stats(|s| s.dictations += 1);
+                                sel.voice_edit(selected, text);
+                            }
+                            // Nothing selected: type nothing, say why.
+                            _ => {
+                                self.stats(|s| s.last_error = Some(SELECT_FIRST_HELP.into()));
+                                self.orb(OrbState::Error, Some(SELECT_FIRST_HELP.into()));
+                            }
+                        }
                         return;
                     }
                 }
@@ -1067,6 +1122,94 @@ mod tests {
         h.native(key(false));
         h.native(transcript("plain"));
         settle(30).await;
+        assert_eq!(inserted(&rec.take()), vec!["plain".to_string()]);
+    }
+
+    fn wisp(function: crate::wisp::VoiceFunction) -> crate::wisp::WispHandle {
+        let w = crate::wisp::WispHandle::new(None);
+        w.set(crate::wisp::WispSettings {
+            enabled: true,
+            voice_function: function,
+            ..Default::default()
+        })
+        .unwrap();
+        w
+    }
+
+    /// Speak with text selected, or without, and report what BOB did.
+    async fn speak(h: &DictationHandle, selected: Option<&str>, said: &str) {
+        h.native(key(true));
+        if let Some(text) = selected {
+            h.native(NativeEvent::DictationSelection {
+                app_bundle_id: "com.apple.TextEdit".into(),
+                text: text.into(),
+            });
+        }
+        settle(300).await;
+        h.native(key(false));
+        h.native(transcript(said));
+        settle(100).await;
+    }
+
+    /// Wisp FA-9: with the Wisp on and Dictate chosen, speech is typed even when text is selected.
+    #[tokio::test]
+    async fn with_the_wisp_on_dictate_types_even_over_a_selection() {
+        let (h, rec, _root) = setup(true);
+        h.attach_wisp(wisp(crate::wisp::VoiceFunction::Dictate));
+        speak(&h, Some("teh text"), "hello there").await;
+        let cmds = rec.take();
+        assert_eq!(inserted(&cmds), vec!["hello there".to_string()], "{cmds:?}");
+        assert!(!cmds
+            .iter()
+            .any(|c| matches!(c, CoreCommand::MenuStatus { .. })));
+    }
+
+    /// Wisp FA-9: Edit selection treats the speech as an instruction and never types it.
+    #[tokio::test]
+    async fn with_the_wisp_on_edit_selection_is_a_voice_edit() {
+        let (h, rec, _root) = setup(true);
+        h.attach_wisp(wisp(crate::wisp::VoiceFunction::EditSelection));
+        speak(&h, Some("teh text"), "fix the typos").await;
+        let cmds = rec.take();
+        assert!(inserted(&cmds).is_empty(), "{cmds:?}");
+        // No selection brain in the test: the selection engine explains instead of inserting.
+        assert!(cmds.iter().any(|c| matches!(
+            c,
+            CoreCommand::MenuStatus { error: true, text, .. } if text.contains("No brain")
+        )));
+    }
+
+    /// Wisp FA-9: Edit selection with nothing selected types nothing and says what to do.
+    #[tokio::test]
+    async fn edit_selection_without_a_selection_types_nothing() {
+        let (h, rec, _root) = setup(true);
+        h.attach_wisp(wisp(crate::wisp::VoiceFunction::EditSelection));
+        speak(&h, None, "fix the typos").await;
+        let cmds = rec.take();
+        assert!(inserted(&cmds).is_empty(), "{cmds:?}");
+        assert!(cmds.iter().any(|c| matches!(
+            c,
+            CoreCommand::Orb { state: OrbState::Error, text: Some(t) } if t == SELECT_FIRST_HELP
+        )));
+        // The next dictation, with the function switched back, types again.
+        h.attach_wisp(wisp(crate::wisp::VoiceFunction::Dictate));
+        speak(&h, None, "plain").await;
+        assert_eq!(inserted(&rec.take()), vec!["plain".to_string()]);
+    }
+
+    /// Wisp off is the old behavior: speaking over a selection edits it (covered above) and a plain
+    /// dictation types. A Wisp that is attached but switched off changes nothing.
+    #[tokio::test]
+    async fn a_switched_off_wisp_changes_nothing() {
+        let (h, rec, _root) = setup(true);
+        h.attach_wisp(crate::wisp::WispHandle::new(None));
+        speak(&h, Some("teh text"), "fix the typos").await;
+        let cmds = rec.take();
+        assert!(inserted(&cmds).is_empty());
+        assert!(cmds
+            .iter()
+            .any(|c| matches!(c, CoreCommand::MenuStatus { error: true, .. })));
+        speak(&h, None, "plain").await;
         assert_eq!(inserted(&rec.take()), vec!["plain".to_string()]);
     }
 

@@ -633,7 +633,9 @@ pub fn run() {
                 })
             };
             app.manage(dictation.clone());
-            app.manage(wisp::WispHandle::new(Some(&layout.config)));
+            let wisp_handle = wisp::WispHandle::new(Some(&layout.config));
+            dictation.attach_wisp(wisp_handle.clone());
+            app.manage(wisp_handle);
             quit_on_signals(app.handle().clone());
 
             log_app_menu(app);

@@ -205,9 +205,11 @@ impl WispHandle {
         self.update(|s| s.positions.clear())
     }
 
-    /// True while the dictation transcript should follow the Wisp's voice function (FA-9).
-    pub fn is_on(&self) -> bool {
-        self.settings().enabled
+    /// The voice function the dictation key follows (FA-9); `None` while the Wisp is off, when dictation
+    /// behaves exactly as before.
+    pub fn voice_function(&self) -> Option<VoiceFunction> {
+        let s = self.settings();
+        s.enabled.then_some(s.voice_function)
     }
 
     fn save(&self, s: &WispSettings) -> std::io::Result<()> {

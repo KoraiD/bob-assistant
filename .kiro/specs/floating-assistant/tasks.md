@@ -9,8 +9,8 @@ design.md ("Owner decisions").
 - [x] 4. Helper: `WispPanel` ghost (non-activating, all Spaces, full screen, drag, states, Reduce Motion, hide for sharing) (_FA-2, FA-5, FA-6, FA-7_)
   - [ ] 4.1 Measure idle CPU and panel open latency; record in docs/PERFORMANCE.md (_FA-23_)
 - [x] 5. Helper: SwiftUI panel (switches, voice function selector, panel shortcuts, Esc to close) (_FA-4_)
-- [ ] 6. Route dictation: `StatusSurface` replaces `OrbPanel` while the Wisp is on; transcript routing by `VoiceFunction` (`dictate`, `edit_selection`) with simulator and engine tests (_FA-9, FA-10_)
-- [ ] 7. Shortcuts: add "Open the Wisp" to Settings > Shortcuts (conflict checks) (_FA-4_)
+- [x] 6. Route dictation: `StatusSurface` replaces `OrbPanel` while the Wisp is on; transcript routing by `VoiceFunction` (`dictate`, `edit_selection`) with simulator and engine tests (_FA-9, FA-10_)
+- [x] 7. Shortcuts: add "Open the Wisp" to Settings > Shortcuts (conflict checks) (_FA-4_)
 - [ ] 8. UI: Settings > Wisp section (switch, position reset, hide options) with Vitest tests (_FA-1, FA-6_)
 - [ ] 9. Test Bench scenario: ghost over full-screen and second display, focus never stolen (_FA-2_)
 - [ ] 10. Docs: ARCHITECTURE, PRIVACY, COMPATIBILITY, README, CHANGELOG
