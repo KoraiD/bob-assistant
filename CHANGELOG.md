@@ -4,6 +4,8 @@ All notable changes to BOB. The format follows [Keep a Changelog](https://keepac
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+## [0.5.0-beta.4] - 2026-11-30
+A beta build with a fix for reopening the window.
 ### Fixed
 - A running BOB whose window was closed could not be brought back by clicking its Dock icon, opening it again
   from Finder or Spotlight, or switching to it: nothing happened. These now show the window.
