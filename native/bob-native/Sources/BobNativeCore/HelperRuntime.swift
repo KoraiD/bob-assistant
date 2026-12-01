@@ -277,6 +277,13 @@ public final class HelperRuntime: @unchecked Sendable {
         hotkeys.register(HotkeyCenter.defaultHotkey, slot: .selection)
         recorder.onLevel = { [weak self] level in self?.status.setLevel(level) }
         wisp.onClick = { [weak self] in self?.toggleWispMenu() }
+        wisp.onClose = { [weak self] in
+            // Gone at once; the core turns the setting off and confirms with set_wisp.
+            self?.closeWispMenu()
+            self?.wisp.configure(enabled: false, hideForSharing: false, positions: [])
+            self?.wispOn = false
+            try? self?.client?.send(NativeEvent.wispAction(kind: "turn_off", value: nil))
+        }
         wispMenu.model.send = { [weak self] kind, value in
             try? self?.client?.send(NativeEvent.wispAction(kind: kind, value: value))
         }

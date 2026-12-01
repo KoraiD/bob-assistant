@@ -9,7 +9,8 @@ All notable changes to BOB. The format follows [Keep a Changelog](https://keepac
   Space, can be dragged to a screen edge, and opens a panel with switches for Ghost Text, Selection Actions and
   Voice Dictation, a pause button and links to BOB's panels. While it is on it shows dictation instead of the
   orb, and you choose what the dictation key does: type what you say, or use it as an instruction for the
-  selected text. It reads nothing from your screen. Its shortcut is Control+Option+Space (Settings > Shortcuts).
+  selected text. It reads nothing from your screen. Its shortcut is Control+Option+Space (Settings > Shortcuts). A close
+  button on the ghost (it appears when the pointer is over it) and one in its panel turn it off at once.
 ## [0.5.0-beta.4] - 2026-11-30
 A beta build with a fix for reopening the window.
 ### Fixed

@@ -27,6 +27,8 @@ final class WispGhostView: NSView {
     var onPress: (() -> Void)?
     var onDrag: ((CGPoint) -> Void)?
     var onRelease: ((Bool) -> Void)?
+    /// The pointer entered or left the ghost (shows the close badge).
+    var onHover: ((Bool) -> Void)?
     private var downAt: CGPoint = .zero
     private var panelOriginAtDown: CGPoint = .zero
     private var dragged = false
@@ -47,6 +49,14 @@ final class WispGhostView: NSView {
         onDrag?(CGPoint(x: panelOriginAtDown.x + dx, y: panelOriginAtDown.y + dy))
     }
     override func mouseUp(with event: NSEvent) { onRelease?(dragged) }
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for area in trackingAreas { removeTrackingArea(area) }
+        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+                                       owner: self, userInfo: nil))
+    }
+    override func mouseEntered(with event: NSEvent) { onHover?(true) }
+    override func mouseExited(with event: NSEvent) { onHover?(false) }
 }
 
 /// The Wisp's ghost (FA-2 to FA-7): a small floating ghost above other apps, on every Space and over full-screen
@@ -60,6 +70,9 @@ public final class WispPanel: NSPanel, StatusSurface {
     private let bubble = WispBubble()
     private var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
     public private(set) var state: OrbState = .hidden
+    private let closeBadge = WispCloseBadge()
+    /// The close badge was clicked: turn the Wisp off.
+    public var onClose: (() -> Void)?
     /// A click that was not a drag.
     public var onClick: (() -> Void)?
     /// The ghost came to rest: its display-relative position, to be remembered.
@@ -107,6 +120,12 @@ public final class WispPanel: NSPanel, StatusSurface {
         ghostView.layer?.addSublayer(ring)
         ghostView.layer?.addSublayer(face)
         contentView = ghostView
+        closeBadge.frame = NSRect(x: size.width - WispCloseBadge.diameter - 1, y: size.height - WispCloseBadge.diameter - 1,
+                                  width: WispCloseBadge.diameter, height: WispCloseBadge.diameter)
+        closeBadge.onClick = { [weak self] in self?.onClose?() }
+        closeBadge.isHidden = true
+        ghostView.addSubview(closeBadge)
+        ghostView.onHover = { [weak self] inside in self?.closeBadge.isHidden = !inside }
         ghostView.onDrag = { [weak self] origin in self?.dragTo(origin) }
         ghostView.onRelease = { [weak self] dragged in self?.released(dragged: dragged) }
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
@@ -239,6 +258,36 @@ public final class WispPanel: NSPanel, StatusSurface {
             setFrameOrigin(placed.origin)
         }
     }
+}
+
+/// The small round "x" that appears on the ghost while the pointer is over it: turns the Wisp off at once.
+final class WispCloseBadge: NSView {
+    static let diameter: CGFloat = 18
+    var onClick: (() -> Void)?
+    override var acceptsFirstResponder: Bool { false }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func draw(_ dirtyRect: NSRect) {
+        let circle = NSBezierPath(ovalIn: bounds.insetBy(dx: 1, dy: 1))
+        Palette.midnight.withAlphaComponent(0.96).setFill()
+        circle.fill()
+        Palette.pumpkin.setStroke()
+        circle.lineWidth = 1.5
+        circle.stroke()
+        let cross = NSBezierPath()
+        let inset: CGFloat = 6
+        cross.move(to: NSPoint(x: inset, y: inset))
+        cross.line(to: NSPoint(x: bounds.width - inset, y: bounds.height - inset))
+        cross.move(to: NSPoint(x: inset, y: bounds.height - inset))
+        cross.line(to: NSPoint(x: bounds.width - inset, y: inset))
+        cross.lineWidth = 1.6
+        cross.lineCapStyle = .round
+        NSColor.white.setStroke()
+        cross.stroke()
+    }
+    override func mouseDown(with event: NSEvent) { onClick?() }
+    override func accessibilityRole() -> NSAccessibility.Role? { .button }
+    override func accessibilityLabel() -> String? { "Turn off the Wisp" }
+    override func isAccessibilityElement() -> Bool { true }
 }
 
 /// A short message next to the ghost (errors). Click-through, never takes focus.

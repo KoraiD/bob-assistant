@@ -249,6 +249,8 @@ pub enum Action {
     Resume,
     OpenPanel(&'static str),
     SetVoiceFunction(VoiceFunction),
+    /// The close button on the ghost or in the panel: the Wisp goes away at once.
+    TurnOff,
 }
 
 pub fn parse_action(kind: &str, value: Option<&str>) -> Option<Action> {
@@ -264,6 +266,7 @@ pub fn parse_action(kind: &str, value: Option<&str>) -> Option<Action> {
             .find(|n| **n == p)
             .map(|n| Action::OpenPanel(n)),
         ("voice_function", Some(v)) => VoiceFunction::parse(v).map(Action::SetVoiceFunction),
+        ("turn_off", _) => Some(Action::TurnOff),
         _ => None,
     }
 }
@@ -365,6 +368,19 @@ fn apply(app: &tauri::AppHandle, wisp: &WispHandle, action: Action) {
         Action::OpenPanel(panel) => crate::shell::open_panel(app, panel),
         Action::SetVoiceFunction(v) => {
             let _ = wisp.set_voice_function(v);
+        }
+        Action::TurnOff => {
+            let mut s = wisp.settings();
+            crate::audit::settings(
+                "settings.wisp",
+                &s,
+                &WispSettings {
+                    enabled: false,
+                    ..s.clone()
+                },
+            );
+            s.enabled = false;
+            let _ = wisp.set(s);
         }
     }
     // The tray, the Settings window and the Wisp's own switches all show the new state.
@@ -589,6 +605,7 @@ mod tests {
             Some(Action::ToggleGhost)
         );
         assert_eq!(parse_action("pause", Some("resume")), Some(Action::Resume));
+        assert_eq!(parse_action("turn_off", None), Some(Action::TurnOff));
         assert_eq!(
             parse_action("open_panel", Some("brains")),
             Some(Action::OpenPanel("brains"))

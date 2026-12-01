@@ -43,6 +43,13 @@ struct WispMenuTests {
         #expect(model.voiceDetail.contains("selected text"))
     }
 
+    @Test func theCloseButtonTurnsTheWispOffAndClosesThePanel() {
+        let (model, box) = recorded()
+        model.turnOff()
+        #expect(box.sent == ["turn_off:-"])
+        #expect(box.closed == 1)
+    }
+
     @Test func pauseAndResumeUseTheCoresWords() {
         let (model, box) = recorded()
         model.pause("hour")

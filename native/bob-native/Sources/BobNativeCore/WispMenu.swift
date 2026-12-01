@@ -52,6 +52,11 @@ public final class WispMenuModel: ObservableObject {
         voiceFunction = id // shown at once; the core confirms with the next set_wisp
         send("voice_function", id)
     }
+    /// The close button: the Wisp goes away at once (the core turns the setting off).
+    public func turnOff() {
+        send("turn_off", nil)
+        close()
+    }
     public func pause(_ how: String) { send("pause", how) }
     public func resume() { send("pause", "resume") }
     public func open(_ panel: String) {
@@ -126,8 +131,15 @@ struct WispMenuView: View {
                         .foregroundStyle(ink)
                 }
             }
-            if !model.shortcutHint.isEmpty {
-                Text(model.shortcutHint).font(.system(size: 10)).foregroundStyle(.secondary)
+            HStack {
+                if !model.shortcutHint.isEmpty {
+                    Text(model.shortcutHint).font(.system(size: 10)).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Turn off the Wisp") { model.turnOff() }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
             }
         }
         .padding(14)
