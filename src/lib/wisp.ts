@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { HotkeySetting } from "./selection";
 
 // Mirrors src-tauri/src/wisp.rs.
-export type VoiceFunction = "dictate" | "edit_selection";
+export type VoiceFunction = "dictate" | "edit_selection" | "ask";
 export interface WispPosition {
   display: string;
   x: number;
@@ -27,4 +27,5 @@ export const wispApi = {
 export const VOICE_FUNCTIONS: { id: VoiceFunction; label: string; detail: string }[] = [
   { id: "dictate", label: "Dictate", detail: "The dictation key types what you say at the cursor." },
   { id: "edit_selection", label: "Edit selection", detail: "The dictation key turns what you say into an instruction for the selected text." },
+  { id: "ask", label: "Ask BOB", detail: "The dictation key asks BOB what you say. The answer appears in the Wisp's panel; nothing is typed." },
 ];

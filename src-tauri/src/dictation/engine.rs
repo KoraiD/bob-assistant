@@ -74,6 +74,8 @@ struct Shared {
     wake: mpsc::WeakUnboundedSender<In>,
     /// The Wisp, when there is one: while it is on, the dictation key follows its voice function.
     wisp: Mutex<Option<crate::wisp::WispHandle>>,
+    /// Gets the transcript when the Wisp's voice function is Ask.
+    assistant: Mutex<Option<crate::assistant::AssistantHandle>>,
 }
 
 impl Shared {
@@ -164,6 +166,15 @@ impl DictationHandle {
             .wisp
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(wisp);
+    }
+
+    /// Where an Ask transcript goes.
+    pub fn attach_assistant(&self, assistant: crate::assistant::AssistantHandle) {
+        *self
+            .shared
+            .assistant
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(assistant);
     }
 
     pub fn settings(&self) -> DictationSettings {
@@ -275,6 +286,7 @@ pub fn spawn(
         last: Mutex::new(None),
         wake: tx.downgrade(),
         wisp: Mutex::new(None),
+        assistant: Mutex::new(None),
     });
     let engine = Engine {
         brains,
@@ -373,7 +385,9 @@ impl Engine {
         match self.shared.wisp_function() {
             None => self.pending_selection.is_some(),
             Some(crate::wisp::VoiceFunction::Dictate) => false,
-            Some(crate::wisp::VoiceFunction::EditSelection) => true,
+            Some(crate::wisp::VoiceFunction::EditSelection | crate::wisp::VoiceFunction::Ask) => {
+                true
+            }
         }
     }
 
@@ -664,6 +678,25 @@ impl Engine {
                     }
                     // The text is typed, over the selection if there is one, as normal dictation does.
                     Some(crate::wisp::VoiceFunction::Dictate) => {}
+                    // A question: the panel shows the answer, nothing is typed (FA-8).
+                    Some(crate::wisp::VoiceFunction::Ask) => {
+                        self.released_at = None;
+                        self.stats(|s| s.dictations += 1);
+                        let assistant = self
+                            .shared
+                            .assistant
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner)
+                            .clone();
+                        match assistant {
+                            Some(a) => a.ask_voice(text),
+                            None => self.orb(
+                                OrbState::Error,
+                                Some(crate::assistant::NOT_READY_HELP.into()),
+                            ),
+                        }
+                        return;
+                    }
                     Some(crate::wisp::VoiceFunction::EditSelection) => {
                         self.released_at = None;
                         match (selected, &self.selection) {

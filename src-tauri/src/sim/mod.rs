@@ -265,6 +265,7 @@ impl Brains {
                         chat: true,
                     },
                     has_api_key: false,
+                    assistant_screen: None,
                     share_context,
                 },
                 None,

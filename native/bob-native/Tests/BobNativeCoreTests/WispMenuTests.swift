@@ -37,7 +37,7 @@ struct WispMenuTests {
         model.voiceFunction = "dictate"
         model.chooseVoice("edit_selection")
         model.chooseVoice("edit_selection") // same again: nothing to send
-        model.chooseVoice("ask") // not offered in phase 1
+        model.chooseVoice("teleport") // not a voice function
         #expect(box.sent == ["voice_function:edit_selection"])
         #expect(model.voiceFunction == "edit_selection")
         #expect(model.voiceDetail.contains("selected text"))
@@ -69,7 +69,7 @@ struct WispMenuTests {
         // Keep in sync with PANELS in src-tauri/src/wisp.rs.
         let accepted: Set<String> = ["overview", "ghost", "selection", "dictation", "brains", "personalize", "stats", "settings"]
         #expect(WispMenuModel.links.allSatisfy { accepted.contains($0.id) })
-        #expect(WispMenuModel.voiceChoices.map(\.id) == ["dictate", "edit_selection"])
+        #expect(WispMenuModel.voiceChoices.map(\.id) == ["dictate", "edit_selection", "ask"])
     }
 }
 

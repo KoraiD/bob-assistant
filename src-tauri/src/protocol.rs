@@ -124,6 +124,57 @@ pub struct WispSwitches {
     pub dictation: bool,
     pub paused: bool,
 }
+/// What the Wisp's assistant may do right now (protocol v7, phase 2): the brain it would use, and whether that
+/// brain may read text recognized on the screen (off by default for cloud brains, spec FA-13a).
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct WispAssistant {
+    /// A brain that can follow instructions is assigned.
+    pub ready: bool,
+    /// Its name, for the panel ("Answers come from ...").
+    pub brain: String,
+    /// The brain is not on this Mac: the panel says so.
+    pub cloud: bool,
+    /// The screen text chip may be used with this brain.
+    pub screen: bool,
+}
+/// What the user attached to a question, gathered by the helper (protocol v7, phase 2). A field that is `None`
+/// was not attached. Never logged.
+#[derive(Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct AssistantContext {
+    /// Bundle id of the app the user was in.
+    #[serde(default)]
+    pub app: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window_title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub selection: Option<String>,
+    /// Text of the focused field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field: Option<String>,
+    /// Text recognized on the screen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub screen: Option<String>,
+}
+impl fmt::Debug for AssistantContext {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let len = |o: &Option<String>| o.as_ref().map(|t| t.chars().count());
+        f.debug_struct("AssistantContext")
+            .field("title_chars", &len(&self.window_title))
+            .field("selection_chars", &len(&self.selection))
+            .field("field_chars", &len(&self.field))
+            .field("screen_chars", &len(&self.screen))
+            .finish()
+    }
+}
+/// How far an assistant answer has come.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AssistantState {
+    Thinking,
+    Streaming,
+    Done,
+    Error,
+}
 /// What the dictation orb shows (VD-3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -276,6 +327,18 @@ pub enum NativeEvent {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         value: Option<String>,
     },
+    /// The user asked the Wisp's assistant something, with the context they attached (protocol v7, phase 2).
+    /// Never logged.
+    AssistantAsk {
+        id: u64,
+        text: String,
+        context: AssistantContext,
+    },
+    /// A button in the assistant's answer: "stop", "insert" or "copy" (protocol v7, phase 2).
+    AssistantAction {
+        id: u64,
+        kind: String,
+    },
     /// A captured key press (GT-10 to GT-12). Never sent while capture is off (GT-13).
     Key {
         key: Key,
@@ -407,6 +470,20 @@ pub enum CoreCommand {
         hotkey: Option<Hotkey>,
         positions: Vec<WispPosition>,
         switches: WispSwitches,
+        #[serde(default)]
+        assistant: WispAssistant,
+    },
+    /// Ask the assistant a question the user spoke (protocol v7, phase 2): the helper opens the panel, attaches
+    /// the default context (selection, field, window title) and sends `assistant_ask`.
+    AssistantSubmit {
+        id: u64,
+        text: String,
+    },
+    /// The assistant's answer so far, or the error to show (protocol v7, phase 2).
+    AssistantAnswer {
+        id: u64,
+        state: AssistantState,
+        text: String,
     },
     Quit,
     /// Any `type` this build does not know.
@@ -544,14 +621,27 @@ impl fmt::Debug for CoreCommand {
                 hotkey,
                 positions,
                 switches,
+                assistant,
             } => f
                 .debug_struct("SetWisp")
+                .field("assistant", assistant)
                 .field("enabled", enabled)
                 .field("hide_for_sharing", hide_for_sharing)
                 .field("voice_function", voice_function)
                 .field("hotkey", hotkey)
                 .field("positions", &positions.len())
                 .field("switches", switches)
+                .finish(),
+            C::AssistantSubmit { id, text } => f
+                .debug_struct("AssistantSubmit")
+                .field("id", id)
+                .field("text", &chars(text))
+                .finish(),
+            C::AssistantAnswer { id, state, text } => f
+                .debug_struct("AssistantAnswer")
+                .field("id", id)
+                .field("state", state)
+                .field("text", &chars(text))
                 .finish(),
             C::Quit => f.write_str("Quit"),
             C::Unknown => f.write_str("Unknown"),
@@ -723,6 +813,17 @@ impl fmt::Debug for NativeEvent {
                 .debug_struct("WispAction")
                 .field("kind", kind)
                 .field("value", value)
+                .finish(),
+            NativeEvent::AssistantAsk { id, text, context } => f
+                .debug_struct("AssistantAsk")
+                .field("id", id)
+                .field("text", &chars(text))
+                .field("context", context)
+                .finish(),
+            NativeEvent::AssistantAction { id, kind } => f
+                .debug_struct("AssistantAction")
+                .field("id", id)
+                .field("kind", kind)
                 .finish(),
             NativeEvent::Unknown => f.write_str("Unknown"),
         }

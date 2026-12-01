@@ -254,6 +254,8 @@ impl World {
                             }
                             // Edit selection with nothing selected: nothing may be typed or replaced.
                             (Some(F::EditSelection), None) => {}
+                            // Ask: the transcript goes to the assistant; nothing is typed or replaced.
+                            (Some(F::Ask), _) => {}
                         }
                     }
                     let delay = Duration::from_millis(rng.random_range(200..900));

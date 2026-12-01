@@ -63,6 +63,8 @@ pub struct BrainView {
     pub is_cloud: bool,
     /// Effective personal-context permission (PC-6), after applying the default.
     pub shares_context: bool,
+    /// Effective permission for the Wisp's assistant to send screen text to this brain (FA-13a).
+    pub assistant_screen: bool,
 }
 
 pub struct BrainService {
@@ -118,6 +120,7 @@ impl BrainService {
                 .map(|b| BrainView {
                     is_cloud: b.kind != ProviderKind::Builtin && b.is_cloud(),
                     shares_context: b.shares_context(),
+                    assistant_screen: b.assistant_reads_screen(),
                     config: b.clone(),
                 })
                 .collect(),
@@ -203,6 +206,24 @@ impl BrainService {
         Ok(())
     }
 
+    /// Let the Wisp's assistant read screen text and send it to one brain (FA-13a). Persisted with the brain.
+    pub async fn set_assistant_screen(&self, id: &str, allow: bool) -> Result<(), ServiceError> {
+        let mut reg = self.registry.lock().await;
+        let mut next = reg.clone();
+        let mut config = next
+            .get(id)
+            .cloned()
+            .ok_or_else(|| RegistryError::NotFound(id.into()))?;
+        config.assistant_screen = Some(allow);
+        next.update(config)?;
+        self.persist(&next).await?;
+        *reg = next;
+        Ok(())
+    }
+    /// The configuration of the brain assigned to `role`, without starting or contacting it.
+    pub async fn role_config(&self, role: Role) -> Option<BrainConfig> {
+        self.registry.lock().await.for_role(role).cloned()
+    }
     /// Evaluate a short prompt on the built-in brain so its weights are back in memory (after the Mac
     /// woke from sleep, the first suggestion otherwise pays for paging them in). Returns whether it ran;
     /// does nothing when the built-in brain is not running.
@@ -420,6 +441,7 @@ mod tests {
             capabilities: ProviderKind::OpenAiCompatible.default_capabilities(),
             has_api_key: false,
             share_context: None,
+            assistant_screen: None,
         }
     }
 

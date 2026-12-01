@@ -11,6 +11,7 @@
 pub mod activity;
 pub mod app_info;
 pub mod app_settings;
+pub mod assistant;
 pub mod audit;
 pub mod bench;
 pub mod brain;
@@ -523,6 +524,7 @@ pub fn run() {
             commands::context_preview,
             commands::profile_save,
             commands::brain_set_share_context,
+            commands::brain_set_assistant_screen,
             commands::selection_get,
             commands::selection_set_settings,
             commands::dictation_get,
@@ -635,6 +637,15 @@ pub fn run() {
             app.manage(dictation.clone());
             let wisp_handle = wisp::WispHandle::new(Some(&layout.config));
             dictation.attach_wisp(wisp_handle.clone());
+            // The assistant answers questions from the Wisp's panel and from the Ask voice function.
+            let assistant = {
+                let sink = observed(&activity);
+                let brains = app.state::<commands::Brains>().inner().clone();
+                let ctx = context.clone();
+                tauri::async_runtime::block_on(async move { assistant::spawn(brains, ctx, sink) })
+            };
+            dictation.attach_assistant(assistant.clone());
+            app.manage(assistant);
             app.manage(wisp_handle);
             quit_on_signals(app.handle().clone());
 

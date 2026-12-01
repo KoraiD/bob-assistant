@@ -181,7 +181,7 @@ public final class HelperRuntime: @unchecked Sendable {
             stopRecording(transcribe: transcribe)
         case let .orb(state, text):
             status.show(state, text: text, caretAX: lastCaret)
-        case let .setWisp(enabled, hideForSharing, voiceFunction, hotkey, positions, switches):
+        case let .setWisp(enabled, hideForSharing, voiceFunction, hotkey, positions, switches, assistant):
             if wispOn && !enabled { wisp.hideOrb() }
             if !enabled {
                 orb.hideOrb()
@@ -189,6 +189,7 @@ public final class HelperRuntime: @unchecked Sendable {
             }
             wispOn = enabled
             wispMenu.model.switches = switches
+            wispMenu.model.assistant = assistant
             wispMenu.model.voiceFunction = voiceFunction
             wispHotkey = hotkey
             wispMenu.model.shortcutHint = enabled ? HotkeyLabel.hint(for: hotkey) : ""
@@ -218,6 +219,11 @@ public final class HelperRuntime: @unchecked Sendable {
                 let names = failed.map(String.init).joined(separator: ",")
                 try? client?.send(NativeEvent.error(message: "action shortcut unavailable: \(names)"))
             }
+        case let .assistantSubmit(id, text):
+            wispAssistantSubmit(id: id, text: text)
+        case let .assistantAnswer(id, state, text):
+            wispMenu.model.showAnswer(id: id, state: state, text: text)
+            if !wispMenu.isOpen, wispOn { openWispMenu(keepAnswer: true) }
         case .quit:
             exitCleanly(0)
         case .unknown:
@@ -288,6 +294,22 @@ public final class HelperRuntime: @unchecked Sendable {
             try? self?.client?.send(NativeEvent.wispAction(kind: kind, value: value))
         }
         wispMenu.onClose = { [weak self] in self?.keyTap.isWispOpen = false }
+        wispMenu.model.onAsk = { [weak self] id, question, chips, target in
+            self?.wispAsk(id: id, question: question, chips: chips, target: target)
+        }
+        wispMenu.model.sendAssistant = { [weak self] id, kind in
+            guard let self else { return }
+            guard kind == "insert" else {
+                try? self.client?.send(NativeEvent.assistantAction(id: id, kind: kind))
+                return
+            }
+            // The text goes to the app behind the panel: close the panel first so that app has the keyboard.
+            self.keyTap.isWispOpen = false
+            self.wispMenu.dismiss()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                try? self.client?.send(NativeEvent.assistantAction(id: id, kind: "insert"))
+            }
+        }
         wisp.onMoved = { [weak self] position in
             try? self?.client?.send(NativeEvent.wispMoved(display: position.display, x: position.x, y: position.y))
         }
@@ -426,14 +448,66 @@ public final class HelperRuntime: @unchecked Sendable {
         if wispMenu.isOpen {
             closeWispMenu()
         } else {
-            wispMenu.open(near: wisp.ghostFrame)
-            keyTap.isWispOpen = true
+            openWispMenu(keepAnswer: false)
         }
     }
 
+    /// Open the panel and read what is in front of the user (Accessibility only, nothing from quiet apps).
+    private func openWispMenu(keepAnswer: Bool) {
+        guard wispOn else { return }
+        wispMenu.model.target = AssistantReader.read(exclude: screen.policy.exclude)
+        wispMenu.model.chips = AssistantChips()
+        if !keepAnswer { wispMenu.model.answer = nil }
+        wispMenu.open(near: wisp.ghostFrame)
+        keyTap.isWispOpen = true
+    }
+
     private func closeWispMenu() {
+        // Closing the panel stops an answer that is still coming.
+        if wispMenu.model.busy, let id = wispMenu.model.answer?.id {
+            try? client?.send(NativeEvent.assistantAction(id: id, kind: "stop"))
+        }
         keyTap.isWispOpen = false
         wispMenu.dismiss()
+    }
+
+    /// A question to send: capture screen text when the user attached it, then hand everything to the core.
+    private func wispAsk(id: Int, question: String, chips: AssistantChips, target: AssistantTarget) {
+        guard let text = AssistantContextBuilder.question(question) else { return }
+        guard let scopeName = chips.screen else {
+            sendAssistantAsk(id: id, text: text, context: AssistantContextBuilder.context(target: target, chips: chips, screen: nil))
+            return
+        }
+        guard ScreenContext.permitted else {
+            ScreenContext.requestPermission()
+            wispMenu.model.showAnswer(id: id, state: .error, text: "Allow Screen Recording for BOB in System Settings > "
+                + "Privacy & Security, then ask again. Nothing was sent.")
+            return
+        }
+        let scope: ContextScope = scopeName == "all_screens" ? .allScreens : .activeWindow
+        let exclude = screen.policy.exclude
+        let pid = target.pid
+        Task.detached(priority: .userInitiated) { [weak self] in
+            let recognized = (try? await ScreenContext.capture(scope: scope, pid: pid, exclude: exclude)) ?? ""
+            DispatchQueue.main.async {
+                guard let self else { return }
+                let context = AssistantContextBuilder.context(target: target, chips: chips, screen: recognized)
+                self.sendAssistantAsk(id: id, text: text, context: context)
+            }
+        }
+    }
+
+    private func sendAssistantAsk(id: Int, text: String, context: AssistantContext) {
+        try? client?.send(NativeEvent.assistantAsk(id: id, text: text, context: context))
+    }
+
+    /// A question the user spoke (the Ask voice function): open the panel, show it thinking, send it with the
+    /// default attachments (never screen text).
+    private func wispAssistantSubmit(id: Int, text: String) {
+        guard wispOn else { return }
+        if !wispMenu.isOpen { openWispMenu(keepAnswer: false) }
+        wispMenu.model.beginSpoken(id: id)
+        wispAsk(id: id, question: text, chips: AssistantChips(), target: wispMenu.model.target)
     }
 
     private func menuKey(_ key: MenuKey) {

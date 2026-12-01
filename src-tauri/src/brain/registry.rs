@@ -67,6 +67,7 @@ pub fn builtin_brain() -> BrainConfig {
         capabilities: ProviderKind::Builtin.default_capabilities(),
         has_api_key: false,
         share_context: None,
+        assistant_screen: None,
     }
 }
 
@@ -280,6 +281,7 @@ mod tests {
             capabilities: Capabilities { ghost, chat },
             has_api_key: false,
             share_context: None,
+            assistant_screen: None,
         }
     }
 
@@ -438,6 +440,7 @@ mod tests {
             capabilities: ProviderKind::OpenAiCompatible.default_capabilities(),
             has_api_key: false,
             share_context: None,
+            assistant_screen: None,
         };
         for (i, bad) in [
             "https://user:pass@api.example.com/v1",

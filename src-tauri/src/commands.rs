@@ -598,6 +598,24 @@ pub async fn brain_set_share_context(
     changed(&app);
     Ok(())
 }
+#[tauri::command]
+pub async fn brain_set_assistant_screen(
+    app: AppHandle,
+    brains: State<'_, Brains>,
+    id: String,
+    allow: bool,
+) -> Result<(), String> {
+    brains
+        .set_assistant_screen(&id, allow)
+        .await
+        .map_err(|e| e.to_string())?;
+    crate::audit::record(
+        "brain.assistant_screen",
+        serde_json::json!({ "brain": id, "allow": allow }),
+    );
+    changed(&app);
+    Ok(())
+}
 
 // ---- Selection Actions ----
 
@@ -981,6 +999,7 @@ mod try_tests {
             capabilities: ProviderKind::OpenAiCompatible.default_capabilities(),
             has_api_key: false,
             share_context: None,
+            assistant_screen: None,
         }
     }
 

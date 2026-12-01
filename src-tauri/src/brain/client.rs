@@ -473,6 +473,7 @@ mod tests {
             capabilities: kind.default_capabilities(),
             has_api_key: false,
             share_context: None,
+            assistant_screen: None,
         }
     }
 

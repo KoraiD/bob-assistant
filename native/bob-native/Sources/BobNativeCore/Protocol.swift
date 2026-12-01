@@ -82,6 +82,60 @@ public struct WispSwitches: Codable, Equatable, Sendable {
         self.paused = paused
     }
 }
+/// What the Wisp's assistant may do right now (protocol v7, phase 2).
+public struct WispAssistant: Codable, Equatable, Sendable {
+    public var ready: Bool
+    public var brain: String
+    public var cloud: Bool
+    public var screen: Bool
+    public init(ready: Bool = false, brain: String = "", cloud: Bool = false, screen: Bool = false) {
+        self.ready = ready
+        self.brain = brain
+        self.cloud = cloud
+        self.screen = screen
+    }
+}
+/// What the user attached to a question (protocol v7, phase 2). `nil`: not attached. Never logged.
+public struct AssistantContext: Codable, Equatable, Sendable {
+    public var app: String
+    public var windowTitle: String?
+    public var selection: String?
+    public var field: String?
+    public var screen: String?
+    public init(app: String = "", windowTitle: String? = nil, selection: String? = nil, field: String? = nil,
+                screen: String? = nil) {
+        self.app = app
+        self.windowTitle = windowTitle
+        self.selection = selection
+        self.field = field
+        self.screen = screen
+    }
+    enum CodingKeys: String, CodingKey {
+        case app
+        case windowTitle = "window_title"
+        case selection, field, screen
+    }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        app = try c.decodeIfPresent(String.self, forKey: .app) ?? ""
+        windowTitle = try c.decodeIfPresent(String.self, forKey: .windowTitle)
+        selection = try c.decodeIfPresent(String.self, forKey: .selection)
+        field = try c.decodeIfPresent(String.self, forKey: .field)
+        screen = try c.decodeIfPresent(String.self, forKey: .screen)
+    }
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(app, forKey: .app)
+        try c.encodeIfPresent(windowTitle, forKey: .windowTitle)
+        try c.encodeIfPresent(selection, forKey: .selection)
+        try c.encodeIfPresent(field, forKey: .field)
+        try c.encodeIfPresent(screen, forKey: .screen)
+    }
+}
+/// How far an assistant answer has come.
+public enum AssistantState: String, Codable, Equatable, Sendable {
+    case thinking, streaming, done, error
+}
 /// What the dictation orb shows (VD-3).
 public enum OrbState: String, Codable, Equatable, Sendable {
     case hidden, listening, thinking, done, error
@@ -146,6 +200,10 @@ public enum NativeEvent: Equatable, Sendable {
     /// The user did something in the Wisp's panel (protocol v7): "toggle_feature", "pause", "open_panel" or
     /// "voice_function", with an optional value.
     case wispAction(kind: String, value: String?)
+    /// The user asked the assistant something with the context they attached (protocol v7, phase 2).
+    case assistantAsk(id: Int, text: String, context: AssistantContext)
+    /// A button in the assistant's answer: "stop", "insert" or "copy".
+    case assistantAction(id: Int, kind: String)
     /// `shown`: the suggestion on screen at the key press (code review GT-14), so the core inserts what the user saw.
     case key(Key, shown: String? = nil)
     /// Any `type` this build does not know (decode only).
@@ -182,7 +240,11 @@ public enum CoreCommand: Equatable, Sendable {
     case orb(state: OrbState, text: String?)
     /// Configure the Wisp (protocol v7); `enabled: false` removes it and the dictation orb is used again.
     case setWisp(enabled: Bool, hideForSharing: Bool, voiceFunction: String, hotkey: Hotkey?,
-                 positions: [WispPosition], switches: WispSwitches)
+                 positions: [WispPosition], switches: WispSwitches, assistant: WispAssistant)
+    /// Ask the assistant a spoken question: open the panel, attach the default context, send `assistant_ask`.
+    case assistantSubmit(id: Int, text: String)
+    /// The assistant's answer so far, or the error to show.
+    case assistantAnswer(id: Int, state: AssistantState, text: String)
     case quit
     /// Any `type` this build does not know (decode only).
     case unknown
@@ -286,6 +348,13 @@ extension NativeEvent: Codable {
         case "wisp_action":
             self = .wispAction(kind: try c.decode(String.self, forKey: Keys("kind")),
                                value: try c.decodeIfPresent(String.self, forKey: Keys("value")))
+        case "assistant_ask":
+            self = .assistantAsk(id: try c.decode(Int.self, forKey: Keys("id")),
+                                 text: try c.decode(String.self, forKey: Keys("text")),
+                                 context: try c.decode(AssistantContext.self, forKey: Keys("context")))
+        case "assistant_action":
+            self = .assistantAction(id: try c.decode(Int.self, forKey: Keys("id")),
+                                    kind: try c.decode(String.self, forKey: Keys("kind")))
         default:
             self = .unknown
         }
@@ -401,6 +470,15 @@ extension NativeEvent: Codable {
             try c.encode("wisp_action", forKey: Keys("type"))
             try c.encode(kind, forKey: Keys("kind"))
             try c.encodeIfPresent(value, forKey: Keys("value"))
+        case let .assistantAsk(id, text, context):
+            try c.encode("assistant_ask", forKey: Keys("type"))
+            try c.encode(id, forKey: Keys("id"))
+            try c.encode(text, forKey: Keys("text"))
+            try c.encode(context, forKey: Keys("context"))
+        case let .assistantAction(id, kind):
+            try c.encode("assistant_action", forKey: Keys("type"))
+            try c.encode(id, forKey: Keys("id"))
+            try c.encode(kind, forKey: Keys("kind"))
         case .unknown:
             try c.encode("unknown", forKey: Keys("type"))
         }
@@ -470,7 +548,14 @@ extension CoreCommand: Codable {
                             voiceFunction: try c.decodeIfPresent(String.self, forKey: Keys("voice_function")) ?? "dictate",
                             hotkey: try c.decodeIfPresent(Hotkey.self, forKey: Keys("hotkey")),
                             positions: try c.decodeIfPresent([WispPosition].self, forKey: Keys("positions")) ?? [],
-                            switches: try c.decodeIfPresent(WispSwitches.self, forKey: Keys("switches")) ?? WispSwitches())
+                            switches: try c.decodeIfPresent(WispSwitches.self, forKey: Keys("switches")) ?? WispSwitches(),
+                            assistant: try c.decodeIfPresent(WispAssistant.self, forKey: Keys("assistant")) ?? WispAssistant())
+        case "assistant_submit":
+            self = .assistantSubmit(id: try c.decode(Int.self, forKey: Keys("id")), text: try c.decode(String.self, forKey: Keys("text")))
+        case "assistant_answer":
+            self = .assistantAnswer(id: try c.decode(Int.self, forKey: Keys("id")),
+                                    state: try c.decode(AssistantState.self, forKey: Keys("state")),
+                                    text: try c.decode(String.self, forKey: Keys("text")))
         case "quit": self = .quit
         default: self = .unknown
         }
@@ -555,7 +640,16 @@ extension CoreCommand: Codable {
             try c.encode("orb", forKey: Keys("type"))
             try c.encode(state, forKey: Keys("state"))
             try c.encode(text, forKey: Keys("text"))
-        case let .setWisp(enabled, hideForSharing, voiceFunction, hotkey, positions, switches):
+        case let .assistantSubmit(id, text):
+            try c.encode("assistant_submit", forKey: Keys("type"))
+            try c.encode(id, forKey: Keys("id"))
+            try c.encode(text, forKey: Keys("text"))
+        case let .assistantAnswer(id, state, text):
+            try c.encode("assistant_answer", forKey: Keys("type"))
+            try c.encode(id, forKey: Keys("id"))
+            try c.encode(state, forKey: Keys("state"))
+            try c.encode(text, forKey: Keys("text"))
+        case let .setWisp(enabled, hideForSharing, voiceFunction, hotkey, positions, switches, assistant):
             try c.encode("set_wisp", forKey: Keys("type"))
             try c.encode(enabled, forKey: Keys("enabled"))
             try c.encode(hideForSharing, forKey: Keys("hide_for_sharing"))
@@ -563,6 +657,7 @@ extension CoreCommand: Codable {
             try c.encode(hotkey, forKey: Keys("hotkey"))
             try c.encode(positions, forKey: Keys("positions"))
             try c.encode(switches, forKey: Keys("switches"))
+            try c.encode(assistant, forKey: Keys("assistant"))
         case .quit: try c.encode("quit", forKey: Keys("type"))
         case .unknown: try c.encode("unknown", forKey: Keys("type"))
         }

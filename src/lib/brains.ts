@@ -21,12 +21,16 @@ export interface BrainConfig {
   has_api_key: boolean;
   /** null: default (on for brains on this Mac, off for cloud brains). */
   share_context?: boolean | null;
+  /** null: default (on for brains on this Mac, off for cloud brains). The Wisp's assistant and screen text. */
+  assistant_screen?: boolean | null;
 }
 
 export interface BrainView extends BrainConfig {
   is_cloud: boolean;
   /** Effective permission to receive personal context. */
   shares_context: boolean;
+  /** Effective permission for the Wisp's assistant to send recognized screen text to this brain. */
+  assistant_screen: boolean;
 }
 
 export type SidecarState =
@@ -290,6 +294,7 @@ export function applyEdit(b: BrainView, e: BrainEdit): { config: BrainConfig; ap
     capabilities: b.capabilities,
     has_api_key: b.has_api_key,
     share_context: b.share_context ?? null,
+    assistant_screen: b.assistant_screen ?? null,
   };
   const apiKey = e.apiKey.trim() ? e.apiKey.trim() : e.removeKey ? "" : null;
   return { config, apiKey };
@@ -336,6 +341,7 @@ export const api = {
   ghostMemoryEdit: (old: string, next: string) => invoke<boolean>("ghost_memory_edit", { old, new: next }),
   runningApps: () => invoke<AppRef[]>("running_apps"),
   setShareContext: (id: string, share: boolean) => invoke<void>("brain_set_share_context", { id, share }),
+  setAssistantScreen: (id: string, allow: boolean) => invoke<void>("brain_set_assistant_screen", { id, allow }),
 };
 
 export async function on<T>(event: string, handler: (payload: T) => void): Promise<() => void> {

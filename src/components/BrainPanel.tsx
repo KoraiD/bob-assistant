@@ -297,6 +297,19 @@ function BrainCard({ brain, onChanged }: { brain: BrainView; onChanged: () => vo
         Share my profile, tone and visible context with this brain
         {brain.is_cloud && !brain.shares_context ? " (off: cloud brain)" : ""}
       </label>
+      <label className="mt-1 flex items-center gap-2 text-xs" style={muted}>
+        <input
+          type="checkbox"
+          checked={brain.assistant_screen}
+          aria-label={`Let the assistant read text on my screen with ${brain.name}`}
+          onChange={async (e) => {
+            await api.setAssistantScreen(brain.id, e.currentTarget.checked);
+            onChanged();
+          }}
+        />
+        Let the Wisp's assistant send text recognized on my screen to this brain
+        {brain.is_cloud && !brain.assistant_screen ? " (off: cloud brain)" : ""}
+      </label>
       {report && (
         <p className="mt-2 text-xs" data-testid={`report-${brain.id}`} style={{ color: report.error ? "var(--danger)" : "var(--text-muted)" }}>
           {report.error

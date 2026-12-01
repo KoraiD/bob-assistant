@@ -93,6 +93,10 @@ pub struct BrainConfig {
     /// the default: yes for brains on this Mac, no for cloud brains (PC-6).
     #[serde(default)]
     pub share_context: Option<bool>,
+    /// May the Wisp's assistant read text recognized on the screen and send it to this brain? `None` means the
+    /// default: yes for brains on this Mac, no for cloud brains (spec floating-assistant FA-13a).
+    #[serde(default)]
+    pub assistant_screen: Option<bool>,
 }
 
 impl BrainConfig {
@@ -108,6 +112,11 @@ impl BrainConfig {
     /// Whether personal context may be sent to this brain (PC-6).
     pub fn shares_context(&self) -> bool {
         self.share_context.unwrap_or(!self.is_cloud())
+    }
+
+    /// Whether the Wisp's assistant may send screen text to this brain (FA-13a).
+    pub fn assistant_reads_screen(&self) -> bool {
+        self.assistant_screen.unwrap_or(!self.is_cloud())
     }
 }
 

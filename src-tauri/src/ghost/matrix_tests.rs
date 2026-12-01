@@ -72,6 +72,7 @@ async fn rig(tokens: Vec<String>) -> Rig {
             },
             has_api_key: false,
             share_context: None,
+            assistant_screen: None,
         },
         None,
     )

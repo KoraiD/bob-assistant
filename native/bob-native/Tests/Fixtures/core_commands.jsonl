@@ -32,5 +32,8 @@
 {"type":"post_key","key":"shift_tab"}
 {"type":"set_hotkey","hotkey":null}
 {"type":"set_ghost_keys","accept_word":{"key_code":48,"modifiers":["option"]},"accept_all":null,"dismiss":{"key_code":122,"modifiers":[]}}
-{"type":"set_wisp","enabled":true,"hide_for_sharing":false,"voice_function":"edit_selection","hotkey":{"key_code":49,"modifiers":["control","option"]},"positions":[{"display":"d1","x":1200.5,"y":300.0}],"switches":{"ghost":true,"selection":true,"dictation":false,"paused":false}}
-{"type":"set_wisp","enabled":false,"hide_for_sharing":true,"voice_function":"dictate","hotkey":null,"positions":[],"switches":{"ghost":false,"selection":false,"dictation":false,"paused":true}}
+{"type":"set_wisp","enabled":true,"hide_for_sharing":false,"voice_function":"edit_selection","hotkey":{"key_code":49,"modifiers":["control","option"]},"positions":[{"display":"d1","x":1200.5,"y":300.0}],"switches":{"ghost":true,"selection":true,"dictation":false,"paused":false},"assistant":{"ready":true,"brain":"BOB built-in (local)","cloud":false,"screen":true}}
+{"type":"set_wisp","enabled":false,"hide_for_sharing":true,"voice_function":"dictate","hotkey":null,"positions":[],"switches":{"ghost":false,"selection":false,"dictation":false,"paused":true},"assistant":{"ready":false,"brain":"","cloud":true,"screen":false}}
+{"type":"assistant_submit","id":3,"text":"what is this email about"}
+{"type":"assistant_answer","id":3,"state":"streaming","text":"It asks for"}
+{"type":"assistant_answer","id":3,"state":"error","text":"No brain is ready."}

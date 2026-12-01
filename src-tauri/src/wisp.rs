@@ -1,7 +1,7 @@
 //! The Wisp: an optional floating ghost on the screen (spec `floating-assistant`). This module holds its
 //! settings (`wisp-settings.json`, off by default), builds the `set_wisp` message for the helper and applies the
 //! actions the user takes in the Wisp's panel. Nothing here reads or sends text.
-use crate::protocol::{CoreCommand, Hotkey, WispPosition, WispSwitches};
+use crate::protocol::{CoreCommand, Hotkey, WispAssistant, WispPosition, WispSwitches};
 use crate::selection::actions::HotkeySetting;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -25,7 +25,7 @@ pub const PANELS: [&str; 8] = [
     "settings",
 ];
 
-/// What the dictation key does while the Wisp is on (FA-8). Ask comes with phase 2.
+/// What the dictation key does while the Wisp is on (FA-8).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum VoiceFunction {
@@ -34,6 +34,8 @@ pub enum VoiceFunction {
     Dictate,
     /// The transcript is an instruction for the selected text.
     EditSelection,
+    /// The transcript is a question for the assistant; the answer appears in the Wisp's panel.
+    Ask,
 }
 
 impl VoiceFunction {
@@ -41,12 +43,14 @@ impl VoiceFunction {
         match self {
             Self::Dictate => "dictate",
             Self::EditSelection => "edit_selection",
+            Self::Ask => "ask",
         }
     }
     pub fn parse(s: &str) -> Option<Self> {
         match s {
             "dictate" => Some(Self::Dictate),
             "edit_selection" => Some(Self::EditSelection),
+            "ask" => Some(Self::Ask),
             _ => None,
         }
     }
@@ -220,7 +224,7 @@ impl WispHandle {
     }
 
     /// The message that makes the helper show or remove the Wisp.
-    pub fn command(&self, switches: WispSwitches) -> CoreCommand {
+    pub fn command(&self, switches: WispSwitches, assistant: WispAssistant) -> CoreCommand {
         let s = self.settings();
         // "Hide while BOB is paused" (FA-6): the helper sees the Wisp as off until BOB resumes.
         let visible = s.enabled && !(s.hide_when_paused && switches.paused);
@@ -234,6 +238,7 @@ impl WispHandle {
             }),
             positions: s.positions,
             switches,
+            assistant,
         }
     }
 }
@@ -290,15 +295,39 @@ pub fn switches(app: &tauri::AppHandle) -> WispSwitches {
     }
 }
 
+/// What the assistant would use, from the registry (nothing is started or contacted).
+pub async fn assistant_info(app: &tauri::AppHandle) -> WispAssistant {
+    use tauri::Manager;
+    let Some(brains) = app.try_state::<crate::commands::Brains>() else {
+        return WispAssistant::default();
+    };
+    match brains
+        .role_config(crate::brain::registry::Role::Selection)
+        .await
+    {
+        Some(b) if b.capabilities.chat => WispAssistant {
+            ready: true,
+            cloud: b.is_cloud() && b.kind != crate::brain::ProviderKind::Builtin,
+            screen: b.assistant_reads_screen(),
+            brain: b.name,
+        },
+        _ => WispAssistant::default(),
+    }
+}
+
 /// Send the Wisp's configuration and switches to the helper. Cheap; called whenever a setting it shows changes.
 pub fn push(app: &tauri::AppHandle) {
     use tauri::Manager;
-    if let (Some(w), Some(bridge)) = (
-        app.try_state::<WispHandle>(),
-        app.try_state::<crate::native_ipc::Bridge>(),
-    ) {
-        let _ = bridge.send(&w.command(switches(app)));
-    }
+    let Some(w) = app.try_state::<WispHandle>() else {
+        return;
+    };
+    let (w, switches, app) = (w.inner().clone(), switches(app), app.clone());
+    tauri::async_runtime::spawn(async move {
+        let assistant = assistant_info(&app).await;
+        if let Some(bridge) = app.try_state::<crate::native_ipc::Bridge>() {
+            let _ = bridge.send(&w.command(switches, assistant));
+        }
+    });
 }
 
 /// Events from the Wisp in the helper: it was dragged, or the user acted in its panel.
@@ -312,6 +341,12 @@ pub fn on_native(app: &tauri::AppHandle, event: &crate::protocol::NativeEvent) {
         E::WispMoved { display, x, y } => {
             if let Err(e) = wisp.move_to(display, *x, *y) {
                 log::warn!("cannot save the Wisp position: {e}");
+            }
+        }
+        // Questions for the assistant and the buttons under its answer.
+        E::AssistantAsk { .. } | E::AssistantAction { .. } => {
+            if let Some(a) = app.try_state::<crate::assistant::AssistantHandle>() {
+                a.native(event.clone());
             }
         }
         E::WispAction { kind, value } => match parse_action(kind, value.as_deref()) {
@@ -535,7 +570,7 @@ mod tests {
         };
         let CoreCommand::SetWisp {
             enabled, hotkey, ..
-        } = h.command(sw)
+        } = h.command(sw, WispAssistant::default())
         else {
             panic!("set_wisp");
         };
@@ -552,7 +587,7 @@ mod tests {
             voice_function,
             switches,
             ..
-        } = h.command(sw)
+        } = h.command(sw, WispAssistant::default())
         else {
             panic!("set_wisp");
         };
@@ -577,12 +612,14 @@ mod tests {
         };
         let CoreCommand::SetWisp {
             enabled, hotkey, ..
-        } = h.command(paused)
+        } = h.command(paused, WispAssistant::default())
         else {
             panic!("set_wisp");
         };
         assert!(!enabled && hotkey.is_none());
-        let CoreCommand::SetWisp { enabled, .. } = h.command(WispSwitches::default()) else {
+        let CoreCommand::SetWisp { enabled, .. } =
+            h.command(WispSwitches::default(), WispAssistant::default())
+        else {
             panic!("set_wisp");
         };
         assert!(enabled, "visible again when BOB resumes");
@@ -592,7 +629,8 @@ mod tests {
             ..Default::default()
         })
         .unwrap();
-        let CoreCommand::SetWisp { enabled, .. } = h.command(paused) else {
+        let CoreCommand::SetWisp { enabled, .. } = h.command(paused, WispAssistant::default())
+        else {
             panic!("set_wisp");
         };
         assert!(enabled);
@@ -614,11 +652,15 @@ mod tests {
             parse_action("voice_function", Some("edit_selection")),
             Some(Action::SetVoiceFunction(VoiceFunction::EditSelection))
         );
+        assert_eq!(
+            parse_action("voice_function", Some("ask")),
+            Some(Action::SetVoiceFunction(VoiceFunction::Ask))
+        );
         for bad in [
             ("toggle_feature", None),
             ("toggle_feature", Some("mcp")),
             ("open_panel", Some("../etc")),
-            ("voice_function", Some("ask")),
+            ("voice_function", Some("teleport")),
             ("pause", Some("forever")),
             ("rm", Some("-rf")),
         ] {

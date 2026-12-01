@@ -40,3 +40,6 @@
 {"type":"wisp_moved","display":"d1","x":1200.5,"y":300.0}
 {"type":"wisp_action","kind":"toggle_feature","value":"ghost"}
 {"type":"wisp_action","kind":"open_panel"}
+{"type":"assistant_ask","id":3,"text":"summarize this","context":{"app":"com.apple.mail","window_title":"Re: plan","selection":"Please send it.","field":"Draft text","screen":"Inbox"}}
+{"type":"assistant_ask","id":4,"text":"hello","context":{"app":""}}
+{"type":"assistant_action","id":3,"kind":"insert"}
