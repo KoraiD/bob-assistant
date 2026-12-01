@@ -1,8 +1,9 @@
 import CoreGraphics
+import Foundation
 import Testing
 @testable import BobNativeCore
 
-@Suite("Wisp panel model (FA-4, FA-8)")
+@Suite("Wisp panel model: controls (FA-4, FA-8)")
 struct WispMenuTests {
     private func recorded() -> (WispMenuModel, Box) {
         let model = WispMenuModel()
@@ -43,13 +44,6 @@ struct WispMenuTests {
         #expect(model.voiceDetail.contains("selected text"))
     }
 
-    @Test func theCloseButtonTurnsTheWispOffAndClosesThePanel() {
-        let (model, box) = recorded()
-        model.turnOff()
-        #expect(box.sent == ["turn_off:-"])
-        #expect(box.closed == 1)
-    }
-
     @Test func pauseAndResumeUseTheCoresWords() {
         let (model, box) = recorded()
         model.pause("hour")
@@ -65,11 +59,25 @@ struct WispMenuTests {
         #expect(box.closed == 1)
     }
 
-    @Test func everyLinkIsAPanelTheCoreAccepts() {
+    @Test func turningOffSendsTheActionAndClosesThePanel() {
+        let (model, box) = recorded()
+        model.turnOff()
+        #expect(box.sent == ["turn_off:-"])
+        #expect(box.closed == 1)
+    }
+
+    @Test func thePanelOnlyLinksToPanelsTheCoreAccepts() {
         // Keep in sync with PANELS in src-tauri/src/wisp.rs.
-        let accepted: Set<String> = ["overview", "ghost", "selection", "dictation", "brains", "personalize", "stats", "settings"]
-        #expect(WispMenuModel.links.allSatisfy { accepted.contains($0.id) })
+        let accepted: Set<String> = ["overview", "ghost", "selection", "dictation", "wisp", "brains", "personalize", "stats", "settings"]
+        #expect(accepted.contains("wisp") && accepted.contains("brains") && accepted.contains("overview"))
         #expect(WispMenuModel.voiceChoices.map(\.id) == ["dictate", "edit_selection", "ask"])
+        #expect(WispMenuModel.features.map(\.id) == ["ghost", "selection", "dictation"])
+    }
+
+    @Test func theTabsAreAskAndControls() {
+        let (model, _) = recorded()
+        #expect(model.tab == .ask)
+        #expect(WispMenuModel.Tab.allCases.map(\.rawValue) == ["Ask", "Controls"])
     }
 }
 

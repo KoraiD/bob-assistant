@@ -223,7 +223,7 @@ public final class HelperRuntime: @unchecked Sendable {
             wispAssistantSubmit(id: id, text: text)
         case let .assistantAnswer(id, state, text):
             wispMenu.model.showAnswer(id: id, state: state, text: text)
-            if !wispMenu.isOpen, wispOn { openWispMenu(keepAnswer: true) }
+            updateWispTask()
         case .quit:
             exitCleanly(0)
         case .unknown:
@@ -296,11 +296,13 @@ public final class HelperRuntime: @unchecked Sendable {
         wispMenu.onClose = { [weak self] in self?.keyTap.isWispOpen = false }
         wispMenu.model.onAsk = { [weak self] id, question, chips, target in
             self?.wispAsk(id: id, question: question, chips: chips, target: target)
+            self?.updateWispTask()
         }
         wispMenu.model.sendAssistant = { [weak self] id, kind in
             guard let self else { return }
             guard kind == "insert" else {
                 try? self.client?.send(NativeEvent.assistantAction(id: id, kind: kind))
+                if kind == "stop" { self.updateWispTask() }
                 return
             }
             // The text goes to the app behind the panel: close the panel first so that app has the keyboard.
@@ -448,27 +450,38 @@ public final class HelperRuntime: @unchecked Sendable {
         if wispMenu.isOpen {
             closeWispMenu()
         } else {
-            openWispMenu(keepAnswer: false)
+            openWispMenu()
         }
     }
 
-    /// Open the panel and read what is in front of the user (Accessibility only, nothing from quiet apps).
-    private func openWispMenu(keepAnswer: Bool) {
+    /// Open the panel and read what is in front of the user (Accessibility only, nothing from quiet apps). The chat
+    /// stays as it was: a question that was running while the panel was closed is still there.
+    private func openWispMenu() {
         guard wispOn else { return }
         wispMenu.model.target = AssistantReader.read(exclude: screen.policy.exclude)
         wispMenu.model.chips = AssistantChips()
-        if !keepAnswer { wispMenu.model.answer = nil }
         wispMenu.open(near: wisp.ghostFrame)
         keyTap.isWispOpen = true
+        updateWispTask()
     }
 
+    /// Closing the panel hides it; a question that is still running keeps running and the ghost shows it.
     private func closeWispMenu() {
-        // Closing the panel stops an answer that is still coming.
-        if wispMenu.model.busy, let id = wispMenu.model.answer?.id {
-            try? client?.send(NativeEvent.assistantAction(id: id, kind: "stop"))
-        }
         keyTap.isWispOpen = false
         wispMenu.dismiss()
+        updateWispTask()
+    }
+
+    /// What the ghost shows about the assistant: working, an answer waiting, or a failure waiting.
+    private func updateWispTask() {
+        let model = wispMenu.model
+        if model.busy {
+            wisp.setTask(.working)
+        } else if model.unseen {
+            wisp.setTask(model.current?.state == .error ? .failed : .ready)
+        } else {
+            wisp.setTask(.none)
+        }
     }
 
     /// A question to send: capture screen text when the user attached it, then hand everything to the core.
@@ -505,8 +518,10 @@ public final class HelperRuntime: @unchecked Sendable {
     /// default attachments (never screen text).
     private func wispAssistantSubmit(id: Int, text: String) {
         guard wispOn else { return }
-        if !wispMenu.isOpen { openWispMenu(keepAnswer: false) }
-        wispMenu.model.beginSpoken(id: id)
+        if !wispMenu.isOpen { openWispMenu() }
+        wispMenu.model.tab = .ask
+        wispMenu.model.beginSpoken(id: id, text: text)
+        updateWispTask()
         wispAsk(id: id, question: text, chips: AssistantChips(), target: wispMenu.model.target)
     }
 

@@ -138,14 +138,49 @@ orb returns.
 Ask by typing and by voice; answers stream; Insert and Copy work; the activity trail shows metadata only; screen
 text never reaches a cloud brain with the flag off; injection numbers recorded; all checks pass. Release
 `0.6.0-beta.2`.
-## Phases 3 and 4 (plan after phase 2)
-Gate before phase 3: the owner reviews the phase 2 injection numbers and picks the recommended tool brains.
-- Phase 3 order: `tools` capability and UI flag, tool schemas and validation, constrained JSON for local models and
-  native tool calls for others, confirmation flow with exact previews, taint rule, `WindowList`, benchmark (50 tasks,
-  20 injections). Code first for the guarantee "no side effect without a click", with tests that fail if any tool
-  with a side effect can run unconfirmed.
-- Phase 4 order: job runner with limits, watch tasks with local text diff, progress and attention states, soak
-  test (10-minute job, sleep and wake).
+## Phase 2 follow-up (2026-12-01): what changed after the first test
+The first owner test found: Stop and the answer never worked (the router dropped `assistant_ask` and
+`assistant_action`; fixed with a `wisp` route flag and a test), the close button left the page's switch on (the
+page now follows the shell-changed event), closing the panel killed the question (it now keeps running and the
+ghost shows it), and the panel was cluttered. The panel is now two tabs (Ask, Controls) with a conversation, one
+attachment menu and a visible "Thinking… N s" with a spinner; Wisp has its own side menu page.
+Groundwork for the next phases that is already in place:
+- the chat keeps the last six turns by id on both sides (panel and core), each with its own Stop, Insert and Copy;
+- the ghost has task states (`WispTask`: none, working, ready, failed) and a dot for an unseen result, which the
+  phase 4 jobs reuse;
+- the tab control takes a third tab without other changes (`WispMenuModel.Tab`);
+- the router sends every Wisp event to `wisp::on_native`, so new message kinds need one match arm.
+## Phases 3 and 4 (plan after the owner reviews phase 2 in use)
+Gate before phase 3: the owner has used the panel for a few days and the injection numbers are reviewed.
+### Phase 3: tools (confirm before every side effect)
+1. **Brain capability** `tools` (registry flag, Brains UI, test button). Recommended models listed in the UI.
+2. **Tool definitions** in `assistant/tools.rs`: `read_selection`, `read_field`, `read_window_title`,
+   `list_windows` (titles and apps), `read_screen` (needs the screen option), `open_panel` (a BOB panel),
+   `set_feature` (Ghost Text, Selection, Dictation, pause), `copy_text`, `insert_text`. Each has a JSON schema, a
+   `side_effect: bool` and a plain-language preview. Reads never change anything; the last four do.
+3. **Loop** (`assistant/agent.rs`): the model answers with a tool call (native `tool_calls` for cloud and Ollama
+   brains, llama.cpp `json_schema` for the built-in brain); at most 8 calls per question; results are fenced as
+   untrusted.
+4. **Confirmation card in the panel**: a tool call with a side effect shows what it will do, exactly, with Allow
+   and Deny. Nothing runs before a click. After any result from the screen, windows or clipboard, even a
+   read-only tool's output marks the task as tainted and every later side effect shows a warning line.
+5. **Tests that fail if a side effect can run unconfirmed**: a property test over random tool call sequences with
+   a scripted brain; the simulator gets an "assistant" scenario.
+6. **Benchmark** (50 tasks, 20 with planted instructions): valid-call rate and hijack rate per model, recorded in
+   PERFORMANCE; the gate is zero unconfirmed side effects and at least 90% valid calls on models offered for tools.
+7. **UI**: tool steps appear as small lines under the answer ("Read the selection", "Asked to copy: ..."), with
+   the confirmation card inline.
+### Phase 4: tasks that keep running
+1. **Task runner** (`assistant/jobs.rs`): a task is a question plus its tool loop with a step limit (25), a time
+   limit (10 minutes) and a Stop button. One at a time. Ends when BOB quits.
+2. **Tasks tab** (third tab): running and finished tasks with their steps and result; the ghost shows the ring
+   while one runs, the dot when one needs attention (a confirmation or a finished result).
+3. **Watch tasks** ("tell me when this window shows ..."): check at most every 15 seconds, only while the window is
+   visible and BOB is not paused, compare recognized text locally, call the brain only when it changed.
+4. **Notifications**: a macOS notification when a task needs a confirmation or finishes while the panel is closed
+   (opt-in, off by default).
+5. **Soak test**: a 10-minute task and a watch task with sleep and wake; idle CPU with the ghost shown stays under
+   1%.
 ## Standard checks before every commit and release
 - Rust: `cd src-tauri && cargo fmt && cargo clippy --all-targets --all-features -- -D warnings && cargo test`.
 - Swift: `cd native/bob-native && swift test`; Test Bench: `cd native/test-bench && swift test`;

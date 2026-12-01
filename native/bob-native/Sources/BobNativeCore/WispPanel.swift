@@ -11,6 +11,17 @@ public protocol StatusSurface: AnyObject {
 
 extension OrbPanel: StatusSurface {}
 
+/// What the assistant is doing, shown on the ghost while the panel is closed.
+public enum WispTask: Equatable, Sendable {
+    case none
+    /// A question is being answered: the ring turns.
+    case working
+    /// An answer is waiting: a green dot.
+    case ready
+    /// The last question failed: an orange dot.
+    case failed
+}
+
 /// Stable id of a display, the same for the whole run of the helper.
 public enum DisplayIdentity {
     public static func id(of screen: NSScreen) -> String {
@@ -71,6 +82,8 @@ public final class WispPanel: NSPanel, StatusSurface {
     private var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
     public private(set) var state: OrbState = .hidden
     private let closeBadge = WispCloseBadge()
+    private let taskDot = CALayer()
+    private var task: WispTask = .none
     /// The close badge was clicked: turn the Wisp off.
     public var onClose: (() -> Void)?
     /// A click that was not a drag.
@@ -119,6 +132,12 @@ public final class WispPanel: NSPanel, StatusSurface {
         ghostView.layer?.addSublayer(circle)
         ghostView.layer?.addSublayer(ring)
         ghostView.layer?.addSublayer(face)
+        taskDot.frame = CGRect(x: 2, y: size.height - 16, width: 12, height: 12)
+        taskDot.cornerRadius = 6
+        taskDot.borderWidth = 2
+        taskDot.borderColor = Palette.midnight.cgColor
+        taskDot.isHidden = true
+        ghostView.layer?.addSublayer(taskDot)
         contentView = ghostView
         closeBadge.frame = NSRect(x: size.width - WispCloseBadge.diameter - 1, y: size.height - WispCloseBadge.diameter - 1,
                                   width: WispCloseBadge.diameter, height: WispCloseBadge.diameter)
@@ -225,6 +244,39 @@ public final class WispPanel: NSPanel, StatusSurface {
         circle.shadowColor = Palette.ectoplasm.cgColor
         circle.shadowRadius = 7
         face.string = "👻"
+        applyTaskLook()
+    }
+
+    /// Show what the assistant is doing. A dictation state on the ghost wins while it lasts.
+    public func setTask(_ task: WispTask) {
+        guard task != self.task else { return }
+        self.task = task
+        if state == .hidden { applyTaskLook() }
+    }
+
+    /// Idle look: a turning ring while a question is being answered, a dot when an answer waits.
+    private func applyTaskLook() {
+        ring.removeAllAnimations()
+        ring.isHidden = task != .working
+        ring.strokeColor = Palette.ectoplasm.cgColor
+        if task == .working && !reduceMotion {
+            let spin = CABasicAnimation(keyPath: "transform.rotation.z")
+            spin.fromValue = 0
+            spin.toValue = -2 * Double.pi
+            spin.duration = 1.4
+            spin.repeatCount = .infinity
+            ring.add(spin, forKey: "spin")
+        }
+        switch task {
+        case .ready:
+            taskDot.backgroundColor = Palette.ectoplasm.cgColor
+            taskDot.isHidden = false
+        case .failed:
+            taskDot.backgroundColor = Palette.pumpkin.cgColor
+            taskDot.isHidden = false
+        default:
+            taskDot.isHidden = true
+        }
     }
 
     // MARK: dragging

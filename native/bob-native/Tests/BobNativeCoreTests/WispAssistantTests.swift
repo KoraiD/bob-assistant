@@ -1,8 +1,9 @@
+import Foundation
 import Testing
 @testable import BobNativeCore
 
-@Suite("Wisp assistant: context and model (FA-11 to FA-15)")
-struct WispAssistantTests {
+@Suite("Wisp assistant: context (FA-11 to FA-15)")
+struct WispAssistantContextTests {
     private let target = AssistantTarget(app: "com.apple.mail", pid: 42, windowTitle: "Re: plan",
                                          selection: "Please send the report.", field: "Hi Sam, thanks for the note.")
 
@@ -43,20 +44,30 @@ struct WispAssistantTests {
         #expect(AssistantContextBuilder.chipLabel("Selection", text: "a") == "Selection · 1 character")
         #expect(AssistantContextBuilder.chipLabel("Selection", text: nil) == "Selection")
     }
+}
 
-    private func model(ready: Bool = true, screen: Bool = true) -> (WispMenuModel, Recorded) {
-        let m = WispMenuModel()
-        m.assistant = WispAssistant(ready: ready, brain: "BOB built-in (local)", cloud: false, screen: screen)
-        m.target = target
-        let r = Recorded()
-        m.onAsk = { id, text, chips, _ in r.asks.append("\(id):\(text):\(chips.screen ?? "-")") }
-        m.sendAssistant = { id, kind in r.actions.append("\(id):\(kind)") }
-        return (m, r)
-    }
+@Suite("Wisp assistant: the chat in the panel")
+struct WispChatTests {
+    private let target = AssistantTarget(app: "com.apple.mail", pid: 42, windowTitle: "Re: plan",
+                                         selection: "Please send the report.", field: "Hi Sam, thanks for the note.")
 
     final class Recorded {
         var asks: [String] = []
         var actions: [String] = []
+        var sent: [String] = []
+        var clock = Date(timeIntervalSince1970: 1_000)
+    }
+
+    private func model(ready: Bool = true, screen: Bool = true) -> (WispMenuModel, Recorded) {
+        let m = WispMenuModel()
+        let r = Recorded()
+        m.assistant = WispAssistant(ready: ready, brain: "BOB built-in (local)", cloud: false, screen: screen)
+        m.target = target
+        m.onAsk = { id, text, chips, _ in r.asks.append("\(id):\(text):\(chips.screen ?? "-")") }
+        m.sendAssistant = { id, kind in r.actions.append("\(id):\(kind)") }
+        m.send = { kind, value in r.sent.append("\(kind):\(value ?? "-")") }
+        m.now = { r.clock }
+        return (m, r)
     }
 
     @Test func askingNeedsAReadyBrainAndAQuestion() {
@@ -64,82 +75,150 @@ struct WispAssistantTests {
         m.question = "what is this"
         #expect(!m.canAsk)
         m.ask()
-        #expect(r.asks.isEmpty && m.answer == nil)
+        #expect(r.asks.isEmpty && m.turns.isEmpty)
         let (ready, r2) = model()
         ready.ask()
         #expect(r2.asks.isEmpty, "no question")
         ready.question = "what is this"
         ready.ask()
         #expect(r2.asks == ["1:what is this:-"])
-        #expect(ready.answer == WispMenuModel.Answer(id: 1, state: .thinking, text: ""))
+        #expect(ready.current?.state == .thinking && ready.current?.question == "what is this")
         #expect(ready.question.isEmpty)
-        // One question at a time.
         ready.question = "another"
-        #expect(!ready.canAsk)
+        #expect(!ready.canAsk, "one question at a time")
     }
 
-    @Test func answersStreamInAndOlderOnesNeverReplaceNewerOnes() {
+    @Test func aSuggestionAsksAtOnce() {
+        let (m, r) = model()
+        m.useSuggestion("Summarize this")
+        #expect(r.asks == ["1:Summarize this:-"])
+    }
+
+    @Test func answersStreamInAndTheChatKeepsTheLastQuestions() {
         let (m, _) = model()
-        m.question = "q"
+        m.question = "q1"
         m.ask()
         m.showAnswer(id: 1, state: .streaming, text: "It is")
-        #expect(m.answer?.text == "It is" && m.busy)
+        #expect(m.current?.text == "It is" && m.busy)
         m.showAnswer(id: 1, state: .done, text: "It is an email.")
-        #expect(!m.busy && m.answer?.state == .done)
-        m.question = "next"
-        m.ask()
-        m.showAnswer(id: 1, state: .done, text: "stale")
-        #expect(m.answer?.id == 2 && m.answer?.text == "", "a late update of question 1 is ignored")
+        #expect(!m.busy && m.current?.state == .done)
+        for n in 2...8 {
+            m.question = "q\(n)"
+            m.ask()
+            m.showAnswer(id: n, state: .done, text: "a\(n)")
+        }
+        #expect(m.turns.count == WispMenuModel.maxTurns)
+        #expect(m.turns.first?.id == 3 && m.turns.last?.id == 8)
+        m.showAnswer(id: 1, state: .done, text: "stale") // that question is gone: nothing happens
+        #expect(m.turns.allSatisfy { $0.text != "stale" })
     }
 
-    @Test func insertAndCopyOnlyAfterTheAnswerIsDone() {
+    @Test func closingThePanelDoesNotStopAQuestionAndTheGhostSaysSo() {
+        let (m, r) = model()
+        m.visible = true
+        m.question = "long one"
+        m.ask()
+        m.visible = false // the user clicked another app
+        #expect(m.busy, "still running")
+        #expect(r.actions.isEmpty, "nothing was stopped")
+        #expect(!m.unseen)
+        m.showAnswer(id: 1, state: .done, text: "Here it is.")
+        #expect(m.unseen, "an answer waits for the user")
+        m.visible = true
+        #expect(!m.unseen && m.current?.text == "Here it is.", "the answer is still there when the panel opens")
+    }
+
+    @Test func anAnswerThatArrivesWhileOpenIsNotUnseen() {
+        let (m, _) = model()
+        m.visible = true
+        m.question = "q"
+        m.ask()
+        m.showAnswer(id: 1, state: .done, text: "ok")
+        #expect(!m.unseen)
+    }
+
+    @Test func stopInsertAndCopyActOnTheRightQuestion() {
+        let (m, r) = model()
+        m.question = "q1"
+        m.ask()
+        m.insertAnswer(1)
+        m.copyAnswer(1)
+        #expect(r.actions.isEmpty, "not before the answer is done")
+        m.stop(1)
+        m.showAnswer(id: 1, state: .done, text: "ok")
+        m.question = "q2"
+        m.ask()
+        m.insertAnswer(1) // an earlier answer can still be inserted
+        m.copyAnswer(1)
+        m.stop(2)
+        m.stop(1) // not busy any more
+        m.showAnswer(id: 2, state: .error, text: "no")
+        m.insertAnswer(2)
+        #expect(r.actions == ["1:stop", "1:insert", "1:copy", "2:stop"], "\(r.actions)")
+    }
+
+    @Test func aQuestionThatGetsNoAnswerIsGivenUpOn() {
         let (m, r) = model()
         m.question = "q"
         m.ask()
-        m.insertAnswer()
-        m.copyAnswer()
-        #expect(r.actions.isEmpty)
-        m.stop()
-        m.showAnswer(id: 1, state: .done, text: "ok")
-        m.insertAnswer()
-        m.copyAnswer()
-        m.stop() // not busy any more
-        #expect(r.actions == ["1:stop", "1:insert", "1:copy"])
-        m.showAnswer(id: 1, state: .error, text: "no")
-        m.insertAnswer()
-        #expect(r.actions.count == 3, "an error is never inserted")
+        r.clock = r.clock.addingTimeInterval(WispMenuModel.stallLimit - 1)
+        m.checkStalled()
+        #expect(m.busy, "not yet")
+        r.clock = r.clock.addingTimeInterval(5)
+        m.checkStalled()
+        #expect(!m.busy && m.current?.state == .error)
+        #expect(m.current?.text.contains("did not answer") == true)
+        #expect(r.actions == ["1:stop"], "the core is told to stop too")
+        // An answer that has started streaming is never given up on.
+        m.question = "q2"
+        m.ask()
+        m.showAnswer(id: 2, state: .streaming, text: "It")
+        r.clock = r.clock.addingTimeInterval(500)
+        m.checkStalled()
+        #expect(m.busy)
     }
 
     @Test func aSpokenQuestionShowsAsThinkingWithTheCoresId() {
         let (m, _) = model()
-        m.beginSpoken(id: 1_000_001)
-        #expect(m.answer == WispMenuModel.Answer(id: 1_000_001, state: .thinking, text: ""))
-        #expect(m.busy)
+        m.beginSpoken(id: 1_000_001, text: "what is this")
+        #expect(m.current?.id == 1_000_001 && m.current?.spoken == true && m.busy)
     }
 
-    @Test func screenTextCyclesOnlyWhenTheBrainMayReadIt() {
+    @Test func newChatForgetsEverythingHereAndInTheCore() {
+        let (m, r) = model()
+        m.question = "q"
+        m.ask()
+        m.newChat()
+        #expect(m.turns.isEmpty && !m.unseen)
+        #expect(r.actions == ["1:stop"] && r.sent == ["new_chat:-"])
+    }
+
+    @Test func screenTextCanBeChosenOnlyWhenTheBrainMayReadIt() {
         let (off, _) = model(screen: false)
-        off.toggleChip("screen")
+        off.setScreen("active_window")
         #expect(off.chips.screen == nil)
-        #expect(off.chipViews.first { $0.id == "screen" }?.available == false)
         let (on, _) = model()
-        on.toggleChip("screen")
+        on.setScreen("active_window")
         #expect(on.chips.screen == "active_window")
-        on.toggleChip("screen")
+        on.setScreen("all_screens")
         #expect(on.chips.screen == "all_screens")
-        on.toggleChip("screen")
+        on.setScreen(nil)
         #expect(on.chips.screen == nil)
     }
 
-    @Test func chipsShowWhatIsThere() {
+    @Test func theAttachmentLineSaysWhatIsIncluded() {
         let (m, _) = model()
-        let views = m.chipViews
-        #expect(views.first { $0.id == "selection" }?.label == "Selection · 23 characters")
-        #expect(views.first { $0.id == "selection" }?.on == true)
+        #expect(m.attachSummary == "Includes: selected text, text around the cursor")
+        m.toggleAttachment("selection")
+        m.toggleAttachment("field")
+        #expect(m.attachSummary == "Nothing attached")
+        m.toggleAttachment("window")
+        #expect(m.attachSummary == "Includes: window title")
+        m.setScreen("all_screens")
+        #expect(m.attachSummary == "Includes: window title, screen text (all screens)")
+        let items = m.attachments
+        #expect(items.first { $0.id == "selection" }?.label == "Selected text · 23 characters")
         m.target = AssistantTarget(app: "com.apple.mail")
-        let empty = m.chipViews
-        #expect(empty.filter { $0.id != "screen" }.allSatisfy { !$0.available && !$0.on })
-        m.toggleChip("selection")
-        #expect(!m.chips.selection)
+        #expect(m.attachments.allSatisfy { !$0.available && !$0.on })
     }
 }

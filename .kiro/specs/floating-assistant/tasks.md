@@ -22,6 +22,11 @@ design.md ("Owner decisions").
 - [x] 15. `ask` voice function: transcript to the assistant; spoken questions end to end (_FA-8, FA-9_)
 - [x] 16. Activity trail entries (metadata only) and usage stats (_FA-21_)
 - [x] 17. Injection benchmark for answers (screen text with planted instructions), numbers in docs/PERFORMANCE.md (_FA-15_)
+## Phase 2 follow-up (done 2026-12-01)
+- [x] F1. Router sends assistant events to the Wisp code (questions and Stop worked never before), with a test
+- [x] F2. Wisp side menu page; the page follows the ghost's close button
+- [x] F3. A question keeps running when the panel closes; ghost working ring and result dot; chat of the last six turns
+- [x] F4. Panel redesign (Ask and Controls tabs, attachment menu, visible progress with a time-out)
 ## Phase 3: Tools (after the owner reviews the phase 2 numbers)
 - [ ] 18. `tools` brain capability, UI flag and recommended models (_FA-16_)
 - [ ] 19. Tool definitions, schema validation, constrained JSON for local models, native tool calls for others (_FA-16_)

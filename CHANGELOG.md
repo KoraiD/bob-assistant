@@ -10,10 +10,12 @@ All notable changes to BOB. The format follows [Keep a Changelog](https://keepac
   Voice Dictation, a pause button and links to BOB's panels. While it is on it shows dictation instead of the
   orb, and you choose what the dictation key does: type what you say, or use it as an instruction for the
   selected text. It reads nothing from your screen. Its shortcut is Control+Option+Space (Settings > Shortcuts). A close
-  button on the ghost (it appears when the pointer is over it) and one in its panel turn it off at once.
+  button on the ghost (it appears when the pointer is over it) and a menu item in its panel turn it off at once.
+  The Wisp has its own page in the side menu.
 - Ask BOB: the Wisp's panel has a question field. Choose what to attach (the selected text, the text around the
   cursor, the window title, text recognized on your screen) and the answer streams into the panel, with Stop,
-  Insert and Copy. Nothing is typed without your click. Screen text is off unless you attach it, and a cloud
+  Insert and Copy, and the last questions stay in the panel. A question keeps running when you click another app:
+  the ghost shows a turning ring while it works and a dot when the answer is ready. Nothing is typed without your click. Screen text is off unless you attach it, and a cloud
   brain only gets it if you allow that for the brain (Brains). With the dictation key set to "Ask BOB" you can
   ask by voice. A cloud brain never gets anything that looks like a password or key.
 ## [0.5.0-beta.4] - 2026-11-30
