@@ -15,13 +15,13 @@ design.md ("Owner decisions").
 - [x] 9. Test Bench `--wisp` run: the test BOB runs with the Wisp on and typing findings stay as without it (_FA-2_). Full-screen, second display and focus checks are owner checks in docs/COMPATIBILITY.md
 - [x] 10. Docs: ARCHITECTURE, PRIVACY, COMPATIBILITY, README, CHANGELOG
 ## Phase 2: Ask
-- [ ] 11. Core: `assistant` role (falls back to the selection brain), session, streaming, limits (_FA-11, FA-13_)
-- [ ] 12. Helper: `capture_now` (active window or all screens, existing exclusions), lazy Screen Recording request (_FA-12_)
-- [ ] 13. Context assembly with untrusted fencing, redaction, cloud checks; per-brain screen text option (default off for cloud) in the registry and Brains UI; property tests (_FA-13, FA-13a, FA-15_)
-- [ ] 14. Panel: input, attach chips, streaming answer, insert and copy through `InsertGuard` (_FA-4, FA-11, FA-14_)
-- [ ] 15. `ask` voice function: transcript to the assistant; spoken questions end to end (_FA-8, FA-9_)
-- [ ] 16. Activity trail entries (metadata only) and usage stats (_FA-21_)
-- [ ] 17. Injection benchmark for answers (screen text with planted instructions), numbers in docs/PERFORMANCE.md (_FA-15_)
+- [x] 11. Core: `assistant` role (falls back to the selection brain), session, streaming, limits (_FA-11, FA-13_)
+- [x] 12. Helper: `capture_now` (active window or all screens, existing exclusions), lazy Screen Recording request (_FA-12_)
+- [x] 13. Context assembly with untrusted fencing, redaction, cloud checks; per-brain screen text option (default off for cloud) in the registry and Brains UI; property tests (_FA-13, FA-13a, FA-15_)
+- [x] 14. Panel: input, attach chips, streaming answer, insert and copy through `InsertGuard` (_FA-4, FA-11, FA-14_)
+- [x] 15. `ask` voice function: transcript to the assistant; spoken questions end to end (_FA-8, FA-9_)
+- [x] 16. Activity trail entries (metadata only) and usage stats (_FA-21_)
+- [x] 17. Injection benchmark for answers (screen text with planted instructions), numbers in docs/PERFORMANCE.md (_FA-15_)
 ## Phase 3: Tools (after the owner reviews the phase 2 numbers)
 - [ ] 18. `tools` brain capability, UI flag and recommended models (_FA-16_)
 - [ ] 19. Tool definitions, schema validation, constrained JSON for local models, native tool calls for others (_FA-16_)

@@ -11,6 +11,11 @@ All notable changes to BOB. The format follows [Keep a Changelog](https://keepac
   orb, and you choose what the dictation key does: type what you say, or use it as an instruction for the
   selected text. It reads nothing from your screen. Its shortcut is Control+Option+Space (Settings > Shortcuts). A close
   button on the ghost (it appears when the pointer is over it) and one in its panel turn it off at once.
+- Ask BOB: the Wisp's panel has a question field. Choose what to attach (the selected text, the text around the
+  cursor, the window title, text recognized on your screen) and the answer streams into the panel, with Stop,
+  Insert and Copy. Nothing is typed without your click. Screen text is off unless you attach it, and a cloud
+  brain only gets it if you allow that for the brain (Brains). With the dictation key set to "Ask BOB" you can
+  ask by voice. A cloud brain never gets anything that looks like a password or key.
 ## [0.5.0-beta.4] - 2026-11-30
 A beta build with a fix for reopening the window.
 ### Fixed

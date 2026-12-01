@@ -45,9 +45,11 @@ goes only to the brains you allow. API keys stay in the macOS Keychain.
 
 ### The Wisp: a ghost that stays within reach (optional)
 Turn it on in Settings > Wisp and a small ghost floats above your apps. Click it (or press `⌃⌥Space`) for switches
-for Ghost Text, Selection Actions and Voice Dictation, a pause button and quick links. It shows dictation in
-place of the usual orb, and you choose what the dictation key does: type what you say, or treat it as an
-instruction for the selected text. It reads nothing from your screen.
+for Ghost Text, Selection Actions and Voice Dictation, a pause button and quick links, and a field to ask BOB a
+question. Choose what to attach (the selected text, the text around the cursor, the window title, text recognized
+on your screen) and the answer streams in, with Stop, Insert and Copy. It shows dictation in place of the usual
+orb, and you choose what the dictation key does: type what you say, use it as an instruction for the selected
+text, or ask BOB. It reads nothing until you ask and attach something, and nothing is typed without your click.
 ### Personalize, Shortcuts and AI agents
 
 Tell BOB who you are and how you write (a Markdown profile), choose what it may see, and change or disable any

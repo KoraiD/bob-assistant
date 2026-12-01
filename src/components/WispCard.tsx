@@ -32,8 +32,9 @@ export function WispCard() {
       title="Wisp"
       footer={
         <>
-          A small floating ghost that stays above your apps, with quick switches for BOB's features. While it is on, it shows dictation in place of the
-          orb, and the dictation key does what you pick below. It reads nothing from your screen. Drag it anywhere; it remembers its place on each display.
+          A small floating ghost that stays above your apps, with quick switches for BOB's features and a field to ask BOB a question. While it is on, it shows
+          dictation in place of the orb, and the dictation key does what you pick below. It reads nothing until you ask a question and attach something to it.
+          Drag it anywhere; it remembers its place on each display.
           {error && (
             <span role="alert" className="mt-1 block" style={{ color: "var(--danger)" }}>
               {error}

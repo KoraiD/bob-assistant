@@ -58,13 +58,28 @@ feature that changes the answer.
 | API keys | macOS Keychain | yes |
 
 ## The Wisp (optional floating ghost)
-Off by default (Settings > Wisp). It draws a small ghost on your screen and a panel with BOB's switches. It reads
-nothing from your screen, windows or apps, sends no text anywhere and adds no request. What it stores: whether it
-is on, which function the dictation key has, two hide options and where you dropped it on each display, in
-`wisp-settings.json` (only you can read it). "Hide from screen sharing" keeps the ghost and its panel out of
-screenshots and recordings. With the Wisp on and the dictation key set to "Edit selection", what you say is an
-instruction for the selected text and goes to your Selection Actions brain, as a voice edit always did. Later
-phases (asking about your screen) will be described here before they ship.
+Off by default (Settings > Wisp). It draws a small ghost on your screen and a panel with BOB's switches. With
+nothing typed into its panel it reads nothing from your screen, windows or apps and sends no text anywhere. It
+stores whether it is on, which function the dictation key has, two hide options and where you dropped it on each
+display, in `wisp-settings.json` (only you can read it). "Hide from screen sharing" keeps the ghost and its panel
+out of screenshots and recordings.
+**Asking BOB (the Wisp's assistant).** When you ask a question in the panel (or with the dictation key set to
+"Ask BOB"), BOB sends the question and only what you attached to it, to the brain you chose for Selection
+Actions. Attachments are shown as chips under the question, and you switch each off or on:
+- the selected text and the text around the cursor (read through Accessibility when the panel opens);
+- the window title (off by default);
+- text recognized on the screen (off by default, every time): this window or all screens, recognized on this Mac.
+  macOS asks for Screen Recording the first time. Images are never saved or sent. Quiet apps, password fields,
+  notification banners, the login window and BOB itself are never read.
+Screen text goes to a brain only if you allowed it for that brain (Brains > "Let the Wisp's assistant send text
+recognized on my screen"): on by default for brains on this Mac, **off for cloud brains**. A cloud brain gets
+nothing that looks like a password or key; the question is refused instead. The assistant adds no profile, no
+remembered phrases and no window or screen text you did not attach. The last six questions and answers of the
+conversation stay in memory so follow-ups work, and are gone when BOB quits. The activity list (Settings) records
+each question as sizes and which attachments were on, never the text. The assistant cannot click, type or open
+anything: you press Insert or Copy. AI agents (MCP) cannot use it.
+With the Wisp on and the dictation key set to "Edit selection", what you say is an instruction for the selected
+text and goes to your Selection Actions brain, as a voice edit always did.
 ## Update check
 - One HTTPS GET of the public releases list of this project on GitHub, only when you click "Check for updates" in Settings, or once a day while BOB runs if you turn on "Check automatically" (off by default; with it off BOB makes no request).
 - GitHub sees your IP address and the User-Agent `BOB/<version>`. Nothing else is sent: no cookies, account, identifier or settings.

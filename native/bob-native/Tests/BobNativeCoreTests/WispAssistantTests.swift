@@ -8,10 +8,13 @@ struct WispAssistantTests {
 
     @Test func onlyAttachedThingsAreSent() {
         var chips = AssistantChips()
-        let all = AssistantContextBuilder.context(target: target, chips: chips, screen: "Inbox text")
-        #expect(all.app == "com.apple.mail")
-        #expect(all.selection == "Please send the report." && all.field != nil && all.windowTitle == "Re: plan")
-        #expect(all.screen == nil, "screen text is off unless the user attached it")
+        let first = AssistantContextBuilder.context(target: target, chips: chips, screen: "Inbox text")
+        #expect(first.app == "com.apple.mail")
+        #expect(first.selection == "Please send the report." && first.field != nil)
+        #expect(first.windowTitle == nil, "the window title is off until the user attaches it")
+        #expect(first.screen == nil, "screen text is off unless the user attached it")
+        chips.window = true
+        #expect(AssistantContextBuilder.context(target: target, chips: chips, screen: nil).windowTitle == "Re: plan")
         chips.selection = false
         chips.window = false
         chips.screen = "active_window"
@@ -26,7 +29,7 @@ struct WispAssistantTests {
         #expect(ctx.selection == nil && ctx.field == nil)
         let huge = AssistantTarget(app: "a", windowTitle: String(repeating: "t", count: 900),
                                    selection: String(repeating: "s", count: 50_000), field: String(repeating: "f", count: 50_000))
-        let capped = AssistantContextBuilder.context(target: huge, chips: AssistantChips(), screen: nil)
+        let capped = AssistantContextBuilder.context(target: huge, chips: AssistantChips(window: true), screen: nil)
         #expect(capped.selection?.count == AssistantContextBuilder.maxSelection)
         #expect(capped.field?.count == AssistantContextBuilder.maxField)
         #expect(capped.windowTitle?.count == AssistantContextBuilder.maxTitle)

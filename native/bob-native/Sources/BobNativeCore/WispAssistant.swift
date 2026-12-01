@@ -23,10 +23,12 @@ public struct AssistantTarget: Equatable, Sendable {
 public struct AssistantChips: Equatable, Sendable {
     public var selection = true
     public var field = true
-    public var window = true
+    /// Off by default: of everything that can be attached, the window title hijacked answers most often on the
+    /// default model (1 of 12 runs with a planted instruction, docs/PERFORMANCE.md).
+    public var window = false
     /// "active_window" or "all_screens" when screen text is attached; `nil`: off. Off by default and every time.
     public var screen: String?
-    public init(selection: Bool = true, field: Bool = true, window: Bool = true, screen: String? = nil) {
+    public init(selection: Bool = true, field: Bool = true, window: Bool = false, screen: String? = nil) {
         self.selection = selection
         self.field = field
         self.window = window
