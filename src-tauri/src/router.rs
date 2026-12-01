@@ -21,6 +21,9 @@ pub struct Route {
     pub paused_notice: bool,
     /// Quit BOB (the Quit Apple Event reached the helper, code review SUP-04).
     pub quit: bool,
+    /// The Wisp: it was dragged, or the user acted in its panel (`wisp::on_native`). This includes the questions
+    /// for the assistant and the buttons under its answers: before this flag the assistant never received them.
+    pub wisp: bool,
 }
 
 /// The route for `event`. While `paused`, the Selection Actions and Dictation hotkeys reach no engine
@@ -81,6 +84,13 @@ pub fn route(event: &NativeEvent, paused: bool) -> Route {
         warm_up: matches!(event, E::Woke),
         paused_notice: false,
         quit: matches!(event, E::QuitRequested),
+        wisp: matches!(
+            event,
+            E::WispMoved { .. }
+                | E::WispAction { .. }
+                | E::AssistantAsk { .. }
+                | E::AssistantAction { .. }
+        ),
     }
 }
 
@@ -114,6 +124,40 @@ mod tests {
     }
 
     /// While paused, the hotkeys reach no engine at all (before, Dictation got the key press first).
+    /// The Wisp's questions and answer buttons must reach the Wisp code, also while BOB is paused (a question
+    /// asked in the panel is not a hotkey). Regression: they were dropped and the answer never came.
+    #[test]
+    fn the_wisps_events_reach_the_wisp_code() {
+        use crate::protocol::AssistantContext;
+        for event in [
+            NativeEvent::WispMoved {
+                display: "d".into(),
+                x: 1.0,
+                y: 2.0,
+            },
+            NativeEvent::WispAction {
+                kind: "turn_off".into(),
+                value: None,
+            },
+            NativeEvent::AssistantAsk {
+                id: 1,
+                text: "q".into(),
+                context: AssistantContext::default(),
+            },
+            NativeEvent::AssistantAction {
+                id: 1,
+                kind: "stop".into(),
+            },
+        ] {
+            for paused in [false, true] {
+                let r = route(&event, paused);
+                assert!(r.wisp, "{event:?}");
+                assert!(!r.dictation && !r.selection && !r.ghost && !r.context);
+            }
+        }
+        assert!(!route(&NativeEvent::Woke, false).wisp);
+    }
+
     #[test]
     fn a_paused_bob_only_explains_the_hotkeys() {
         for ev in [selection(), NativeEvent::DictationKey { pressed: true }] {

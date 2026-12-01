@@ -114,6 +114,12 @@ const paths: Record<string, ReactNode> = {
       <path d="M8 2.5v2.5M12 2.5v2.5M8 15v2.5M12 15v2.5M2.5 8h2.5M2.5 12h2.5M15 8h2.5M15 12h2.5" />
     </>
   ),
+  wisp: (
+    <>
+      <path d="M10 2.8c2.6 2.7 4.2 4.8 4.2 7.2a4.2 4.2 0 0 1-8.4 0c0-1.2.5-2.3 1.4-3.4.3 1 .9 1.6 1.7 1.8C8.6 6.7 9 5 10 2.8z" />
+      <path d="M7 16.8h6" />
+    </>
+  ),
   personalize: <path d="M4 6h7M14 6h2M4 14h2M9 14h7M11 4v4M6 12v4" />,
   stats: <path d="M4 16V11M8 16V7M12 16V9M16 16V4M3 16.5h14" />,
   settings: (

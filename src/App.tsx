@@ -7,6 +7,7 @@ import { Orb } from "./components/Orb";
 import { PermissionsCard } from "./components/PermissionsCard";
 import { PersonalizePanel } from "./components/PersonalizePanel";
 import { SelectionCard } from "./components/SelectionCard";
+import { WispPanel } from "./components/WispPanel";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { StatsPanel } from "./components/StatsPanel";
 import { BROWSER_APP_INFO, getAppInfo, isTauri, type AppInfo } from "./lib/appInfo";
@@ -31,7 +32,7 @@ export function formatBuild(info: AppInfo): string {
   return `BOB ${info.version} · ${info.platform} ${info.arch}${beta}`;
 }
 
-export type Panel = "overview" | "ghost" | "selection" | "dictation" | "brains" | "personalize" | "stats" | "settings";
+export type Panel = "overview" | "ghost" | "selection" | "dictation" | "wisp" | "brains" | "personalize" | "stats" | "settings";
 
 /** UI-1: one panel per capability plus Brains, Personalize, Statistics and Settings. */
 export const PANELS: { id: Panel; label: string }[] = [
@@ -39,6 +40,7 @@ export const PANELS: { id: Panel; label: string }[] = [
   { id: "ghost", label: "Ghost Text" },
   { id: "selection", label: "Selection Actions" },
   { id: "dictation", label: "Voice Dictation" },
+  { id: "wisp", label: "Wisp" },
   { id: "brains", label: "Brains" },
   { id: "personalize", label: "Personalize" },
   { id: "stats", label: "Statistics" },
@@ -100,7 +102,7 @@ export default function App() {
   useTauriEvent(SHELL_EVENT, refreshPause);
   // Cmd+, from the app menu or "Settings…" in the menu bar.
   useTauriEvent<string>(OPEN_PANEL_EVENT, (p) => PANELS.some((x) => x.id === p) && setPanel(p as Panel));
-  // Cmd+1 ... Cmd+8 switch panels, like tabs in Mac apps.
+  // Cmd+1 ... Cmd+9 switch panels, like tabs in Mac apps.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
@@ -128,6 +130,7 @@ export default function App() {
     ghost: <GhostCard />,
     selection: <SelectionCard />,
     dictation: <DictationCard />,
+    wisp: <WispPanel go={setPanel} />,
     brains: <BrainPanel />,
     personalize: <PersonalizePanel />,
     stats: <StatsPanel />,

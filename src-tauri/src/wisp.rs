@@ -14,11 +14,12 @@ const MAX_DISPLAY_ID: usize = 64;
 /// Screen coordinates are far smaller; this only rejects garbage.
 const MAX_COORD: f64 = 100_000.0;
 /// The main window panels the Wisp may open.
-pub const PANELS: [&str; 8] = [
+pub const PANELS: [&str; 9] = [
     "overview",
     "ghost",
     "selection",
     "dictation",
+    "wisp",
     "brains",
     "personalize",
     "stats",
@@ -256,6 +257,8 @@ pub enum Action {
     SetVoiceFunction(VoiceFunction),
     /// The close button on the ghost or in the panel: the Wisp goes away at once.
     TurnOff,
+    /// "New chat" in the panel: the assistant forgets the earlier questions.
+    NewChat,
 }
 
 pub fn parse_action(kind: &str, value: Option<&str>) -> Option<Action> {
@@ -272,6 +275,7 @@ pub fn parse_action(kind: &str, value: Option<&str>) -> Option<Action> {
             .map(|n| Action::OpenPanel(n)),
         ("voice_function", Some(v)) => VoiceFunction::parse(v).map(Action::SetVoiceFunction),
         ("turn_off", _) => Some(Action::TurnOff),
+        ("new_chat", _) => Some(Action::NewChat),
         _ => None,
     }
 }
@@ -403,6 +407,11 @@ fn apply(app: &tauri::AppHandle, wisp: &WispHandle, action: Action) {
         Action::OpenPanel(panel) => crate::shell::open_panel(app, panel),
         Action::SetVoiceFunction(v) => {
             let _ = wisp.set_voice_function(v);
+        }
+        Action::NewChat => {
+            if let Some(a) = app.try_state::<crate::assistant::AssistantHandle>() {
+                a.reset();
+            }
         }
         Action::TurnOff => {
             let mut s = wisp.settings();
@@ -644,6 +653,7 @@ mod tests {
         );
         assert_eq!(parse_action("pause", Some("resume")), Some(Action::Resume));
         assert_eq!(parse_action("turn_off", None), Some(Action::TurnOff));
+        assert_eq!(parse_action("new_chat", None), Some(Action::NewChat));
         assert_eq!(
             parse_action("open_panel", Some("brains")),
             Some(Action::OpenPanel("brains"))

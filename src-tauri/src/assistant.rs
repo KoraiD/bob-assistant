@@ -150,6 +150,8 @@ enum Input {
     Native(NativeEvent),
     /// A spoken question: the helper is asked to open the panel and send it with the default attachments.
     Voice(String),
+    /// New chat.
+    Reset,
     Finished {
         id: u64,
         question: String,
@@ -171,6 +173,11 @@ impl AssistantHandle {
     pub fn ask_voice(&self, text: String) {
         let _ = self.tx.send(Input::Voice(text));
     }
+
+    /// "New chat": forget the earlier questions and answers (a running answer is stopped).
+    pub fn reset(&self) {
+        let _ = self.tx.send(Input::Reset);
+    }
 }
 
 pub fn spawn(
@@ -186,7 +193,7 @@ pub fn spawn(
         tx: tx.clone(),
         task: None,
         current: None,
-        answer: None,
+        answers: VecDeque::new(),
         history: VecDeque::new(),
         voice_ids: AtomicU64::new(VOICE_ID_BASE),
     };
@@ -202,8 +209,8 @@ struct Engine {
     task: Option<JoinHandle<()>>,
     /// The question being answered.
     current: Option<u64>,
-    /// The last finished answer (what Insert and Copy use), in memory only.
-    answer: Option<(u64, String)>,
+    /// The finished answers of the last questions, by id (what Insert and Copy use), in memory only.
+    answers: VecDeque<(u64, String)>,
     history: VecDeque<(String, String)>,
     voice_ids: AtomicU64,
 }
@@ -218,6 +225,11 @@ impl Engine {
                 Input::Native(NativeEvent::AssistantAction { id, kind }) => self.action(id, &kind),
                 Input::Native(NativeEvent::Hello { .. }) => self.cancel(),
                 Input::Native(_) => {}
+                Input::Reset => {
+                    self.cancel();
+                    self.answers.clear();
+                    self.history.clear();
+                }
                 Input::Voice(text) => {
                     let id = self.voice_ids.fetch_add(1, Ordering::SeqCst);
                     self.sink.send(CoreCommand::AssistantSubmit { id, text });
@@ -233,7 +245,10 @@ impl Engine {
                     self.current = None;
                     self.task = None;
                     if let Ok(text) = result {
-                        self.answer = Some((id, text.clone()));
+                        self.answers.push_back((id, text.clone()));
+                        while self.answers.len() > HISTORY_TURNS {
+                            self.answers.pop_front();
+                        }
                         self.history.push_back((question, text));
                         while self.history.len() > HISTORY_TURNS {
                             self.history.pop_front();
@@ -258,7 +273,6 @@ impl Engine {
 
     fn ask(&mut self, id: u64, question: String, ctx: AssistantContext) {
         self.cancel();
-        self.answer = None;
         self.current = Some(id);
         self.say(id, AssistantState::Thinking, String::new());
         let (brains, context, sink, tx) = (
@@ -304,11 +318,13 @@ impl Engine {
                 }
             }
             "insert" | "copy" => {
-                // Only the finished answer of that question, from memory.
-                let Some((answer_id, text)) = &self.answer else {
+                // Only a finished answer, from memory: the panel keeps the last questions and any of them can be
+                // inserted or copied while it is still on screen.
+                let Some((_, text)) = self.answers.iter().find(|(answer_id, _)| *answer_id == id)
+                else {
                     return;
                 };
-                if *answer_id != id || text.is_empty() {
+                if text.is_empty() {
                     return;
                 }
                 let text = text.clone();
@@ -683,7 +699,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_answer_cannot_be_inserted_before_it_is_done_or_after_a_new_question() {
+    async fn the_answer_cannot_be_inserted_before_it_is_done_and_earlier_ones_stay_usable() {
         let (h, rec, _seen) = setup(&["one two"], false, None).await;
         h.native(NativeEvent::AssistantAction {
             id: 1,
@@ -694,16 +710,39 @@ mod tests {
         h.native(ask(1, "q", AssistantContext::default()));
         settle(300).await;
         rec.take();
+        // A second question is running: its own answer cannot be inserted yet, the first one still can.
         h.native(ask(2, "next", AssistantContext::default()));
         h.native(NativeEvent::AssistantAction {
-            id: 1,
+            id: 2,
             kind: "insert".into(),
+        });
+        h.native(NativeEvent::AssistantAction {
+            id: 1,
+            kind: "copy".into(),
+        });
+        settle(10).await;
+        let cmds = rec.take();
+        assert!(
+            !cmds
+                .iter()
+                .any(|c| matches!(c, CoreCommand::InsertText { .. })),
+            "{cmds:?}"
+        );
+        assert!(cmds.contains(&CoreCommand::CopyText {
+            text: "one two".into()
+        }));
+        // New chat forgets everything.
+        settle(300).await;
+        h.reset();
+        h.native(NativeEvent::AssistantAction {
+            id: 1,
+            kind: "copy".into(),
         });
         settle(30).await;
         assert!(!rec
             .take()
             .iter()
-            .any(|c| matches!(c, CoreCommand::InsertText { .. })));
+            .any(|c| matches!(c, CoreCommand::CopyText { .. })));
     }
 
     #[tokio::test]

@@ -19,7 +19,6 @@ import { THEMES, type Theme } from "../lib/theme";
 import { useTauriEvent } from "../lib/useTauriEvent";
 import { GhostMark } from "./GhostMark";
 import { ShortcutsCard } from "./ShortcutsCard";
-import { WispCard } from "./WispCard";
 import { Button, Group, Row, Segmented, Toggle } from "./ui";
 
 const muted = { color: "var(--text-muted)" } as const;
@@ -117,12 +116,11 @@ export function SettingsPanel({ build, theme, onTheme, onTour }: { build: string
       {general && <AgentsGroup general={general} run={run} />}
       {general && <LogsGroup general={general} run={run} />}
 
-      <WispCard />
       <ShortcutsCard />
       <Group title="Keyboard">
         <Row title="Switch panels · Settings">
           <span style={muted}>
-            <kbd>⌘1</kbd> to <kbd>⌘8</kbd> · <kbd>⌘,</kbd>
+            <kbd>⌘1</kbd> to <kbd>⌘9</kbd> · <kbd>⌘,</kbd>
           </span>
         </Row>
       </Group>

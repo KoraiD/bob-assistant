@@ -4,7 +4,14 @@ import { vi } from "vitest";
 import type { WispSettings } from "../lib/wisp";
 const invoke = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (...a: unknown[]) => invoke(...a) }));
-import { WispCard } from "./WispCard";
+let shellChanged: () => void = () => {};
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: async (_name: string, cb: (e: { payload: unknown }) => void) => {
+    shellChanged = () => cb({ payload: null });
+    return () => {};
+  },
+}));
+import { WispPanel } from "./WispPanel";
 
 let wisp: WispSettings;
 beforeEach(() => {
@@ -30,9 +37,9 @@ afterEach(() => {
   delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
 });
 
-describe("WispCard", () => {
+describe("WispPanel", () => {
   it("is off by default and shows only the switch", async () => {
-    render(<WispCard />);
+    render(<WispPanel />);
     const toggle = await screen.findByRole("switch", { name: "Show the Wisp" });
     expect(toggle).toHaveAttribute("aria-checked", "false");
     expect(screen.queryByRole("radiogroup", { name: "The dictation key" })).not.toBeInTheDocument();
@@ -40,7 +47,7 @@ describe("WispCard", () => {
   });
 
   it("turns on, then shows the voice function and the privacy options", async () => {
-    render(<WispCard />);
+    render(<WispPanel />);
     await userEvent.click(await screen.findByRole("switch", { name: "Show the Wisp" }));
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("wisp_set", { settings: expect.objectContaining({ enabled: true }) }));
     expect(await screen.findByRole("radiogroup", { name: "The dictation key" })).toBeInTheDocument();
@@ -53,9 +60,21 @@ describe("WispCard", () => {
     await waitFor(() => expect(wisp.hide_when_paused).toBe(true));
   });
 
+  it("follows the close button on the ghost (the setting must not stay on)", async () => {
+    wisp.enabled = true;
+    render(<WispPanel />);
+    const toggle = await screen.findByRole("switch", { name: "Show the Wisp" });
+    expect(toggle).toHaveAttribute("aria-checked", "true");
+    // The core turned the Wisp off because the user clicked × on the ghost, then announced the change.
+    wisp = { ...wisp, enabled: false };
+    shellChanged();
+    await waitFor(() => expect(screen.getByRole("switch", { name: "Show the Wisp" })).toHaveAttribute("aria-checked", "false"));
+    expect(screen.queryByRole("radiogroup", { name: "The dictation key" })).not.toBeInTheDocument();
+  });
+
   it("resets the position", async () => {
     wisp.enabled = true;
-    render(<WispCard />);
+    render(<WispPanel />);
     await userEvent.click(await screen.findByRole("button", { name: "Reset position" }));
     await waitFor(() => expect(wisp.positions).toEqual([]));
   });
@@ -65,7 +84,7 @@ describe("WispCard", () => {
       if (cmd === "wisp_get") return wisp;
       throw "cannot save the settings: disk full";
     });
-    render(<WispCard />);
+    render(<WispPanel />);
     await userEvent.click(await screen.findByRole("switch", { name: "Show the Wisp" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("disk full");
   });

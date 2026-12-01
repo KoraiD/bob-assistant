@@ -257,7 +257,7 @@ describe("Settings and Mac behavior", () => {
   it("Cmd+number switches panels and open-panel events open Settings", async () => {
     mockCore();
     render(<App />);
-    fireEvent.keyDown(window, { key: "5", metaKey: true });
+    fireEvent.keyDown(window, { key: "6", metaKey: true });
     expect(screen.getByRole("main", { name: "Brains" })).toBeInTheDocument();
     await vi.waitFor(() => expect(listeners["open-panel"]).toBeDefined());
     act(() => listeners["open-panel"]({ payload: "settings" }));

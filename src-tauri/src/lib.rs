@@ -221,10 +221,7 @@ fn start_native_bridge(
                 wisp::push(&handle);
             }
             // The Wisp's own events: dragged, or an action in its panel.
-            if matches!(
-                event,
-                NativeEvent::WispMoved { .. } | NativeEvent::WispAction { .. }
-            ) {
+            if to.wisp {
                 wisp::on_native(&handle, event);
             }
             // After sleep the model's weights may be paged out: warm the built-in brain up again so the
