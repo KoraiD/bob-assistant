@@ -12,6 +12,9 @@ All notable changes to BOB. The format follows [Keep a Changelog](https://keepac
   selected text. It reads nothing from your screen. Its shortcut is Control+Option+Space (Settings > Shortcuts). A close
   button on the ghost (it appears when the pointer is over it) and a menu item in its panel turn it off at once.
   The Wisp has its own page in the side menu.
+  The panel's dropdowns are drawn inside it, so they stay open. A question about the screen with nothing attached
+  offers to attach the text of this window, and each answer says what was used. BOB says when it cannot see
+  something instead of guessing.
 - Ask BOB: the Wisp's panel has a question field. Choose what to attach (the selected text, the text around the
   cursor, the window title, text recognized on your screen) and the answer streams into the panel, with Stop,
   Insert and Copy, and the last questions stay in the panel. A question keeps running when you click another app:

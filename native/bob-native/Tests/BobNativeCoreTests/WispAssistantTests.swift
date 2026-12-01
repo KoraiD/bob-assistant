@@ -36,6 +36,28 @@ struct WispAssistantContextTests {
         #expect(capped.windowTitle?.count == AssistantContextBuilder.maxTitle)
     }
 
+    @Test func questionsAboutTheScreenAreRecognized() {
+        for q in ["What is on my screen right now?", "What does this window show?", "Summarize this page", "What am I looking at?"] {
+            #expect(AssistantContextBuilder.mentionsScreen(q), "\(q)")
+        }
+        for q in ["Summarize this", "Write a short reply", "What is 12 times 7?"] {
+            #expect(!AssistantContextBuilder.mentionsScreen(q), "\(q)")
+        }
+    }
+
+    @Test func theUsedLineSaysWhatWasReallySent() {
+        let ctx = AssistantContext(app: "a", windowTitle: "Re: plan", selection: "Please send it.", field: nil, screen: nil)
+        #expect(AssistantContextBuilder.usedSummary(ctx, screenAsked: false)
+            == "Used: selected text (15 characters), window title (8 characters)")
+        #expect(AssistantContextBuilder.usedSummary(AssistantContext(app: "a"), screenAsked: false)
+            == "Used: nothing from your screen or apps")
+        // Screen text was asked for but nothing came back: the user is told, not left guessing.
+        #expect(AssistantContextBuilder.usedSummary(AssistantContext(app: "a"), screenAsked: true)
+            == "Used: screen text (nothing was recognized)")
+        let withScreen = AssistantContext(app: "a", screen: "Inbox")
+        #expect(AssistantContextBuilder.usedSummary(withScreen, screenAsked: true) == "Used: screen text (5 characters)")
+    }
+
     @Test func aQuestionIsTrimmedAndBounded() {
         #expect(AssistantContextBuilder.question("  hi  ") == "hi")
         #expect(AssistantContextBuilder.question(" \n ") == nil)
@@ -204,6 +226,77 @@ struct WispChatTests {
         #expect(on.chips.screen == "all_screens")
         on.setScreen(nil)
         #expect(on.chips.screen == nil)
+    }
+
+    @Test func aLongChoiceNeverMakesTheDropdownLabelLong() {
+        let (m, _) = model()
+        #expect(m.attachShort == "Selected text +1")
+        m.toggleAttachment("window")
+        m.setScreen("all_screens")
+        #expect(m.attachShort == "Selected text +3", "the label counts the rest instead of listing them")
+        #expect(m.attachShort.count < 20)
+        #expect(m.attachSummary.contains("screen text (all screens)"), "the full text stays for the tooltip")
+        m.toggleAttachment("selection")
+        m.toggleAttachment("field")
+        m.toggleAttachment("window")
+        m.setScreen(nil)
+        #expect(m.attachShort == "Nothing attached")
+        m.setScreen("active_window")
+        #expect(m.attachShort == "Screen text (this window)")
+    }
+
+    @Test func dropdownsOpenAndCloseInsideThePanel() {
+        let (m, _) = model()
+        m.toggleMenu(.attach)
+        #expect(m.menu == .attach)
+        m.toggleMenu(.more)
+        #expect(m.menu == .more, "opening another one replaces it")
+        m.toggleMenu(.more)
+        #expect(m.menu == nil)
+        m.toggleMenu(.attach)
+        m.question = "q"
+        m.ask()
+        #expect(m.menu == nil, "asking closes the dropdown")
+    }
+
+    @Test func aQuestionAboutTheScreenOffersToAttachItFirst() {
+        let (m, r) = model()
+        m.target = AssistantTarget(app: "com.apple.mail", pid: 42) // nothing selected, no field
+        m.question = "What is on my screen right now?"
+        m.ask()
+        #expect(m.offer != nil && r.asks.isEmpty && m.turns.isEmpty, "nothing is sent before the user decides")
+        m.acceptOffer()
+        #expect(r.asks == ["1:What is on my screen right now?:active_window"])
+        #expect(m.offer == nil && m.chips.screen == "active_window")
+        m.showAnswer(id: 1, state: .done, text: "ok")
+        // Declining sends it as it is.
+        m.setScreen(nil)
+        m.question = "What does this window show?"
+        m.ask()
+        m.declineOffer()
+        #expect(r.asks.last == "2:What does this window show?:-")
+    }
+
+    @Test func noOfferWhenSomethingIsAttachedOrTheBrainMayNotReadTheScreen() {
+        let (attached, r1) = model()
+        attached.question = "What is on my screen right now?"
+        attached.ask()
+        #expect(attached.offer == nil && r1.asks.count == 1, "the selection is attached")
+        let (blind, r2) = model(screen: false)
+        blind.target = AssistantTarget(app: "a")
+        blind.question = "What is on my screen right now?"
+        blind.ask()
+        #expect(blind.offer == nil && r2.asks.count == 1, "nothing to offer for this brain")
+    }
+
+    @Test func theUsedLineIsKeptWithTheQuestion() {
+        let (m, _) = model()
+        m.question = "q"
+        m.ask()
+        m.setUsed(id: 1, "Used: selected text (23 characters)")
+        #expect(m.current?.used == "Used: selected text (23 characters)")
+        m.setUsed(id: 99, "x") // a question that is gone changes nothing
+        #expect(m.turns.count == 1)
     }
 
     @Test func theAttachmentLineSaysWhatIsIncluded() {

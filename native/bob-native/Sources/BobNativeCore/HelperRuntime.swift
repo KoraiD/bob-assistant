@@ -505,12 +505,13 @@ public final class HelperRuntime: @unchecked Sendable {
             DispatchQueue.main.async {
                 guard let self else { return }
                 let context = AssistantContextBuilder.context(target: target, chips: chips, screen: recognized)
-                self.sendAssistantAsk(id: id, text: text, context: context)
+                self.sendAssistantAsk(id: id, text: text, context: context, screenAsked: true)
             }
         }
     }
 
-    private func sendAssistantAsk(id: Int, text: String, context: AssistantContext) {
+    private func sendAssistantAsk(id: Int, text: String, context: AssistantContext, screenAsked: Bool = false) {
+        wispMenu.model.setUsed(id: id, AssistantContextBuilder.usedSummary(context, screenAsked: screenAsked))
         try? client?.send(NativeEvent.assistantAsk(id: id, text: text, context: context))
     }
 
