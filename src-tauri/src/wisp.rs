@@ -280,6 +280,68 @@ pub fn parse_action(kind: &str, value: Option<&str>) -> Option<Action> {
     }
 }
 
+/// What the assistant may change in BOB, over the running app (after the user said yes in the panel).
+pub struct AppHost(pub tauri::AppHandle);
+
+impl crate::assistant::Host for AppHost {
+    fn open_panel(&self, panel: &str) {
+        crate::shell::open_panel(&self.0, panel);
+    }
+
+    fn set_feature(&self, feature: &str, on: bool) -> Result<(), String> {
+        use tauri::Manager;
+        let app = &self.0;
+        match feature {
+            "ghost" => {
+                let g = app
+                    .try_state::<crate::ghost::engine::GhostHandle>()
+                    .ok_or("Ghost Text is not available")?;
+                crate::audit::record(
+                    "settings.ghost",
+                    serde_json::json!({ "enabled": on, "by": "assistant" }),
+                );
+                g.set_enabled(on);
+            }
+            "selection" => {
+                let sel = app
+                    .try_state::<crate::selection::engine::SelectionHandle>()
+                    .ok_or("Selection Actions is not available")?;
+                let mut s = sel.settings();
+                s.hotkey = on.then(|| s.hotkey.clone().unwrap_or_default());
+                crate::audit::settings("settings.selection", &sel.settings(), &s);
+                sel.set_settings(s).map_err(|e| e.to_string())?;
+                if let Some(bridge) = app.try_state::<crate::native_ipc::Bridge>() {
+                    let _ = bridge.send(&sel.hotkey_command());
+                }
+            }
+            "dictation" => {
+                let d = app
+                    .try_state::<crate::dictation::engine::DictationHandle>()
+                    .ok_or("Voice Dictation is not available")?;
+                let mut s = d.settings();
+                s.enabled = on;
+                crate::audit::settings("settings.dictation", &d.settings(), &s);
+                d.set_settings(s).map_err(|e| e.to_string())?;
+                crate::commands::push_dictation(app);
+            }
+            other => return Err(format!("unknown feature {other}")),
+        }
+        crate::shell::changed(app);
+        Ok(())
+    }
+
+    fn pause(&self, how: &str) -> Result<(), String> {
+        use crate::pause::PauseFor;
+        match how {
+            "hour" => crate::shell::set_pause(&self.0, Some(PauseFor::Hour)),
+            "tomorrow" => crate::shell::set_pause(&self.0, Some(PauseFor::UntilTomorrow)),
+            "resume" => crate::shell::set_pause(&self.0, None),
+            other => return Err(format!("unknown value {other}")),
+        };
+        Ok(())
+    }
+}
+
 /// What the panel's switches show right now, read from the same places as the Settings cards.
 pub fn switches(app: &tauri::AppHandle) -> WispSwitches {
     use tauri::Manager;
@@ -348,7 +410,10 @@ pub fn on_native(app: &tauri::AppHandle, event: &crate::protocol::NativeEvent) {
             }
         }
         // Questions for the assistant and the buttons under its answer.
-        E::AssistantAsk { .. } | E::AssistantAction { .. } => {
+        E::AssistantAsk { .. }
+        | E::AssistantAction { .. }
+        | E::AssistantReadResult { .. }
+        | E::AssistantConfirmed { .. } => {
             if let Some(a) = app.try_state::<crate::assistant::AssistantHandle>() {
                 a.native(event.clone());
             }

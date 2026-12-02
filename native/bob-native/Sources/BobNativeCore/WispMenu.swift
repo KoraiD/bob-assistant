@@ -23,7 +23,18 @@ public final class WispMenuModel: ObservableObject {
         public var spoken: Bool
         /// What was sent with the question ("Used: selected text (23 characters)"); empty until it is sent.
         public var used = ""
+        /// What the assistant did on the way ("Reading the selected text"), in order.
+        public var steps: [String] = []
+        /// A step that waits for the user's yes or no. Nothing happens before the answer.
+        public var confirm: Confirmation?
         public var isBusy: Bool { state == .thinking || state == .streaming }
+    }
+
+    public struct Confirmation: Equatable {
+        public var call: Int
+        public var title: String
+        public var detail: String
+        public var warning: String?
     }
 
     public static let maxTurns = 6
@@ -61,6 +72,8 @@ public final class WispMenuModel: ObservableObject {
     public var sendAssistant: (Int, String) -> Void = { _, _ in }
     /// A question to send: id, text, chips, target. The runtime captures screen text when asked to, then sends it.
     public var onAsk: (Int, String, AssistantChips, AssistantTarget) -> Void = { _, _, _, _ in }
+    /// (id, call, allow) of an `assistant_confirmed`.
+    public var sendConfirm: (Int, Int, Bool) -> Void = { _, _, _ in }
     /// Make the panel the key window so the input field can type.
     public var beginTyping: () -> Void = {}
     /// Close the panel.
@@ -124,6 +137,8 @@ public final class WispMenuModel: ObservableObject {
 
     public var current: Turn? { turns.last }
     public var busy: Bool { current?.isBusy ?? false }
+    /// Some step waits for a yes or no.
+    public var pendingConfirm: Bool { turns.contains { $0.confirm != nil } }
     public var canAsk: Bool { assistant.ready && !busy && AssistantContextBuilder.question(question) != nil }
 
     /// Starter questions for an empty chat.
@@ -197,12 +212,34 @@ public final class WispMenuModel: ObservableObject {
         guard let i = turns.firstIndex(where: { $0.id == id }) else { return }
         turns[i].state = state
         turns[i].text = text
+        if state == .done || state == .error { turns[i].confirm = nil }
         if !visible && (state == .done || state == .error) { unseen = true }
+    }
+
+    /// A line about what the assistant is doing.
+    public func addStep(id: Int, _ text: String) {
+        guard let i = turns.firstIndex(where: { $0.id == id }), turns[i].isBusy else { return }
+        turns[i].steps.append(text)
+    }
+
+    /// The assistant asks permission. The panel shows the exact action; the ghost shows that it waits.
+    public func askConfirm(id: Int, call: Int, title: String, detail: String, warning: String?) {
+        guard let i = turns.firstIndex(where: { $0.id == id }), turns[i].isBusy else { return }
+        turns[i].confirm = Confirmation(call: call, title: title, detail: detail, warning: warning)
+        if !visible { unseen = true }
+    }
+
+    /// The user's answer to the step that waits.
+    public func answerConfirm(id: Int, allow: Bool) {
+        guard let i = turns.firstIndex(where: { $0.id == id }), let c = turns[i].confirm else { return }
+        turns[i].confirm = nil
+        sendConfirm(id, c.call, allow)
     }
 
     /// Called every second while a question is open: gives up on one that gets no answer.
     public func checkStalled() {
-        guard let last = turns.last, last.isBusy, last.text.isEmpty,
+        // A question that works (steps) or waits for a yes is not stuck.
+        guard let last = turns.last, last.isBusy, last.text.isEmpty, last.steps.isEmpty, last.confirm == nil,
               now().timeIntervalSince(last.startedAt) > Self.stallLimit else { return }
         sendAssistant(last.id, "stop")
         showAnswer(id: last.id, state: .error, text: "BOB did not answer in time. Check the brain in Brains, then try again.")
@@ -614,7 +651,13 @@ private struct TurnView: View {
                     .lineLimit(2).truncationMode(.tail)
             }
             VStack(alignment: .leading, spacing: 8) {
-                if turn.isBusy && turn.text.isEmpty {
+                ForEach(Array(turn.steps.enumerated()), id: \.offset) { _, step in
+                    Label(step, systemImage: "arrow.turn.down.right").font(.system(size: 11)).foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+                if let confirm = turn.confirm {
+                    ConfirmCard(model: model, id: turn.id, confirm: confirm)
+                } else if turn.isBusy && turn.text.isEmpty {
                     WaitingView(model: model, startedAt: turn.startedAt)
                 } else {
                     Text(turn.text)
@@ -639,6 +682,32 @@ private struct TurnView: View {
             HStack(spacing: 8) {
                 Button("Insert") { model.insertAnswer(turn.id) }.controlSize(.small)
                 Button("Copy") { model.copyAnswer(turn.id) }.controlSize(.small)
+            }
+        }
+    }
+}
+
+/// A step that needs a yes: exactly what it will do, and Allow or Deny. Nothing happens before the answer.
+private struct ConfirmCard: View {
+    @ObservedObject var model: WispMenuModel
+    let id: Int
+    let confirm: WispMenuModel.Confirmation
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label(confirm.title, systemImage: "hand.raised.fill").font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Theme.warn)
+            if !confirm.detail.isEmpty {
+                Text(confirm.detail).font(.system(size: 12)).lineLimit(6).textSelection(.enabled)
+                    .padding(6).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.25)))
+            }
+            if let warning = confirm.warning {
+                Text(warning).font(.system(size: 10)).foregroundStyle(Theme.warn).fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: 8) {
+                Button("Allow") { model.answerConfirm(id: id, allow: true) }.controlSize(.small)
+                Button("Don't allow") { model.answerConfirm(id: id, allow: false) }.controlSize(.small)
             }
         }
     }

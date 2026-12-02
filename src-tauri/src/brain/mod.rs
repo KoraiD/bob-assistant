@@ -97,6 +97,10 @@ pub struct BrainConfig {
     /// default: yes for brains on this Mac, no for cloud brains (spec floating-assistant FA-13a).
     #[serde(default)]
     pub assistant_screen: Option<bool>,
+    /// May the Wisp's assistant use tools (read the selection, copy, type, switch a setting) with this brain?
+    /// Off unless the user turns it on: a small model cannot use tools reliably (spec floating-assistant, phase 3).
+    #[serde(default)]
+    pub assistant_tools: Option<bool>,
 }
 
 impl BrainConfig {
@@ -112,6 +116,11 @@ impl BrainConfig {
     /// Whether personal context may be sent to this brain (PC-6).
     pub fn shares_context(&self) -> bool {
         self.share_context.unwrap_or(!self.is_cloud())
+    }
+
+    /// Whether the assistant may use tools with this brain.
+    pub fn assistant_uses_tools(&self) -> bool {
+        self.assistant_tools.unwrap_or(false)
     }
 
     /// Whether the Wisp's assistant may send screen text to this brain (FA-13a).

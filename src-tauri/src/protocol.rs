@@ -339,6 +339,18 @@ pub enum NativeEvent {
         id: u64,
         kind: String,
     },
+    /// What the helper read for an `assistant_read` (protocol v7, phase 3). Never logged.
+    AssistantReadResult {
+        id: u64,
+        call: u32,
+        text: String,
+    },
+    /// The user's answer to an `assistant_confirm` (protocol v7, phase 3).
+    AssistantConfirmed {
+        id: u64,
+        call: u32,
+        allow: bool,
+    },
     /// A captured key press (GT-10 to GT-12). Never sent while capture is off (GT-13).
     Key {
         key: Key,
@@ -484,6 +496,29 @@ pub enum CoreCommand {
         id: u64,
         state: AssistantState,
         text: String,
+    },
+    /// The assistant wants to read something (protocol v7, phase 3): `what` is "selection", "field",
+    /// "window_title", "this_window", "all_windows" or "window_list". The helper answers with
+    /// `assistant_read_result`.
+    AssistantRead {
+        id: u64,
+        call: u32,
+        what: String,
+    },
+    /// A line about what the assistant is doing, shown under the question ("Reading the selection").
+    AssistantStep {
+        id: u64,
+        text: String,
+    },
+    /// The assistant asks permission for one step; nothing happens before the user answers
+    /// (`assistant_confirmed`). `detail` is exactly what will happen; `warning` explains extra care.
+    AssistantConfirm {
+        id: u64,
+        call: u32,
+        title: String,
+        detail: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        warning: Option<String>,
     },
     Quit,
     /// Any `type` this build does not know.
@@ -642,6 +677,31 @@ impl fmt::Debug for CoreCommand {
                 .field("id", id)
                 .field("state", state)
                 .field("text", &chars(text))
+                .finish(),
+            C::AssistantRead { id, call, what } => f
+                .debug_struct("AssistantRead")
+                .field("id", id)
+                .field("call", call)
+                .field("what", what)
+                .finish(),
+            C::AssistantStep { id, text } => f
+                .debug_struct("AssistantStep")
+                .field("id", id)
+                .field("text", &chars(text))
+                .finish(),
+            C::AssistantConfirm {
+                id,
+                call,
+                title,
+                detail,
+                warning,
+            } => f
+                .debug_struct("AssistantConfirm")
+                .field("id", id)
+                .field("call", call)
+                .field("title", &chars(title))
+                .field("detail", &chars(detail))
+                .field("warning", &warning.is_some())
                 .finish(),
             C::Quit => f.write_str("Quit"),
             C::Unknown => f.write_str("Unknown"),
@@ -824,6 +884,18 @@ impl fmt::Debug for NativeEvent {
                 .debug_struct("AssistantAction")
                 .field("id", id)
                 .field("kind", kind)
+                .finish(),
+            NativeEvent::AssistantReadResult { id, call, text } => f
+                .debug_struct("AssistantReadResult")
+                .field("id", id)
+                .field("call", call)
+                .field("text", &chars(text))
+                .finish(),
+            NativeEvent::AssistantConfirmed { id, call, allow } => f
+                .debug_struct("AssistantConfirmed")
+                .field("id", id)
+                .field("call", call)
+                .field("allow", allow)
                 .finish(),
             NativeEvent::Unknown => f.write_str("Unknown"),
         }

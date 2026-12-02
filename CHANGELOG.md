@@ -15,6 +15,11 @@ All notable changes to BOB. The format follows [Keep a Changelog](https://keepac
   The panel's dropdowns are drawn inside it, so they stay open. A question about the screen with nothing attached
   offers to attach the text of this window, and each answer says what was used. BOB says when it cannot see
   something instead of guessing.
+- Tools for the assistant (off by default, per brain: Brains > "Let the Wisp's assistant use tools"). With a capable
+  model it can read your selection or window, copy or type text, open a BOB panel, switch Ghost Text, Selection
+  Actions or Voice Dictation, or pause BOB. Every step that changes something, and every read of the screen or the
+  window list, waits for your Allow in the panel, with the exact action shown. The default small model uses tools
+  in about half of the cases; a larger one (Qwen3 4B) in about 8 of 10.
 - Ask BOB: the Wisp's panel has a question field. Choose what to attach (the selected text, the text around the
   cursor, the window title, text recognized on your screen) and the answer streams into the panel, with Stop,
   Insert and Copy, and the last questions stay in the panel. A question keeps running when you click another app:

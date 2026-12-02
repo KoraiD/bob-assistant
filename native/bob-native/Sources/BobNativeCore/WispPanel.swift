@@ -20,6 +20,8 @@ public enum WispTask: Equatable, Sendable {
     case ready
     /// The last question failed: an orange dot.
     case failed
+    /// The assistant waits for the user's yes or no: an orange dot and the ring.
+    case attention
 }
 
 /// Stable id of a display, the same for the whole run of the helper.
@@ -257,8 +259,9 @@ public final class WispPanel: NSPanel, StatusSurface {
     /// Idle look: a turning ring while a question is being answered, a dot when an answer waits.
     private func applyTaskLook() {
         ring.removeAllAnimations()
-        ring.isHidden = task != .working
+        ring.isHidden = task != .working && task != .attention
         ring.strokeColor = Palette.ectoplasm.cgColor
+        if task == .attention { ring.strokeColor = Palette.pumpkin.cgColor }
         if task == .working && !reduceMotion {
             let spin = CABasicAnimation(keyPath: "transform.rotation.z")
             spin.fromValue = 0
@@ -271,7 +274,7 @@ public final class WispPanel: NSPanel, StatusSurface {
         case .ready:
             taskDot.backgroundColor = Palette.ectoplasm.cgColor
             taskDot.isHidden = false
-        case .failed:
+        case .failed, .attention:
             taskDot.backgroundColor = Palette.pumpkin.cgColor
             taskDot.isHidden = false
         default:

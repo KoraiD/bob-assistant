@@ -90,6 +90,8 @@ pub fn route(event: &NativeEvent, paused: bool) -> Route {
                 | E::WispAction { .. }
                 | E::AssistantAsk { .. }
                 | E::AssistantAction { .. }
+                | E::AssistantReadResult { .. }
+                | E::AssistantConfirmed { .. }
         ),
     }
 }
@@ -147,6 +149,16 @@ mod tests {
             NativeEvent::AssistantAction {
                 id: 1,
                 kind: "stop".into(),
+            },
+            NativeEvent::AssistantReadResult {
+                id: 1,
+                call: 1,
+                text: "t".into(),
+            },
+            NativeEvent::AssistantConfirmed {
+                id: 1,
+                call: 1,
+                allow: true,
             },
         ] {
             for paused in [false, true] {

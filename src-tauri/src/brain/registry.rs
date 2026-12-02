@@ -68,6 +68,7 @@ pub fn builtin_brain() -> BrainConfig {
         has_api_key: false,
         share_context: None,
         assistant_screen: None,
+        assistant_tools: None,
     }
 }
 
@@ -282,6 +283,7 @@ mod tests {
             has_api_key: false,
             share_context: None,
             assistant_screen: None,
+            assistant_tools: None,
         }
     }
 
@@ -441,6 +443,7 @@ mod tests {
             has_api_key: false,
             share_context: None,
             assistant_screen: None,
+            assistant_tools: None,
         };
         for (i, bad) in [
             "https://user:pass@api.example.com/v1",

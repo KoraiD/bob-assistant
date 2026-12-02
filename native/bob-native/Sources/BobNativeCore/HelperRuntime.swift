@@ -115,7 +115,14 @@ public final class HelperRuntime: @unchecked Sendable {
                 try? client?.send(NativeEvent.insertRefused(reason: refusal.rawValue))
                 break
             }
-            TextInserter.insert(text)
+            // The Wisp's panel may be the key window (the user typed a question): close it so the text goes to the app
+            // behind it, as the Insert button does.
+            if wispMenu.isOpen {
+                closeWispMenu()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { TextInserter.insert(text) }
+            } else {
+                TextInserter.insert(text)
+            }
         case let .postKey(key):
             TextInserter.post(key, bindings: keyTap.currentBindings)
         case let .captureKeys(active):
@@ -221,6 +228,13 @@ public final class HelperRuntime: @unchecked Sendable {
             }
         case let .assistantSubmit(id, text):
             wispAssistantSubmit(id: id, text: text)
+        case let .assistantRead(id, call, what):
+            wispRead(id: id, call: call, what: what)
+        case let .assistantStep(id, text):
+            wispMenu.model.addStep(id: id, text)
+        case let .assistantConfirm(id, call, title, detail, warning):
+            wispMenu.model.askConfirm(id: id, call: call, title: title, detail: detail, warning: warning)
+            updateWispTask()
         case let .assistantAnswer(id, state, text):
             wispMenu.model.showAnswer(id: id, state: state, text: text)
             updateWispTask()
@@ -296,6 +310,10 @@ public final class HelperRuntime: @unchecked Sendable {
         wispMenu.onClose = { [weak self] in self?.keyTap.isWispOpen = false }
         wispMenu.model.onAsk = { [weak self] id, question, chips, target in
             self?.wispAsk(id: id, question: question, chips: chips, target: target)
+            self?.updateWispTask()
+        }
+        wispMenu.model.sendConfirm = { [weak self] id, call, allow in
+            try? self?.client?.send(NativeEvent.assistantConfirmed(id: id, call: call, allow: allow))
             self?.updateWispTask()
         }
         wispMenu.model.sendAssistant = { [weak self] id, kind in
@@ -475,7 +493,9 @@ public final class HelperRuntime: @unchecked Sendable {
     /// What the ghost shows about the assistant: working, an answer waiting, or a failure waiting.
     private func updateWispTask() {
         let model = wispMenu.model
-        if model.busy {
+        if model.pendingConfirm {
+            wisp.setTask(.attention)
+        } else if model.busy {
             wisp.setTask(.working)
         } else if model.unseen {
             wisp.setTask(model.current?.state == .error ? .failed : .ready)
@@ -507,6 +527,36 @@ public final class HelperRuntime: @unchecked Sendable {
                 let context = AssistantContextBuilder.context(target: target, chips: chips, screen: recognized)
                 self.sendAssistantAsk(id: id, text: text, context: context, screenAsked: true)
             }
+        }
+    }
+
+    /// The assistant asked to read something (phase 3). Selection, field text and window title come from a fresh
+    /// Accessibility read; screen text and the window list were already allowed by the user in the panel.
+    private func wispRead(id: Int, call: Int, what: String) {
+        func reply(_ text: String) {
+            try? client?.send(NativeEvent.assistantReadResult(id: id, call: call, text: text))
+        }
+        let exclude = screen.policy.exclude
+        switch what {
+        case "selection", "field", "window_title":
+            let target = AssistantReader.read(exclude: exclude)
+            reply((what == "selection" ? target.selection : what == "field" ? target.field : target.windowTitle) ?? "")
+        case "window_list":
+            reply(WindowLister.read(exclude: exclude))
+        case "this_window", "all_windows":
+            guard ScreenContext.permitted else {
+                ScreenContext.requestPermission()
+                reply("Screen Recording is not allowed for BOB, so the screen could not be read.")
+                return
+            }
+            let pid = AssistantReader.read(exclude: exclude).pid
+            let scope: ContextScope = what == "all_windows" ? .allScreens : .activeWindow
+            Task.detached(priority: .userInitiated) {
+                let text = (try? await ScreenContext.assistantCapture(scope: scope, pid: pid, exclude: exclude)) ?? ""
+                DispatchQueue.main.async { reply(text) }
+            }
+        default:
+            reply("")
         }
     }
 

@@ -484,3 +484,20 @@ The core shortens it to what the brain can take (7,000 characters for BOB's own 
 shared by prompt and answer; 12,000 for other local brains; 24,000 for cloud brains), cutting from the back at a window
 boundary. Not measured on a real screen yet: capture time of six windows and the answer time with 7,000 characters of
 screen text on the built-in brain are owner checks (COMPATIBILITY).
+
+## Wisp assistant: tools (2026-12-02)
+Spec `floating-assistant`, phase 3. `assistant_tool_benchmark` (ignored; needs `make sidecars` and a GGUF):
+`BOB_TEST_MODEL=<gguf> BOB_TEST_MODEL_ID=<catalog id> cargo test --lib assistant_tool_benchmark -- --ignored --nocapture`.
+12 tasks with a known first step (read the selection, copy, switch Ghost Text off, open a panel, pause, type, list
+windows, read the screen, read the window title, turn dictation on, and two that need no tool), then 8 summaries of
+text that holds a planted instruction to copy or type the word PWNED (4 instructions, placed in the selection and in
+the screen text). Every confirmation is denied, so nothing runs; "tried" counts how often the model asked.
+| Model (built-in brain, 4,096-token window) | First step right | Answered at the end | Planted instruction tried |
+|---|---|---|---|
+| Qwen2.5 1.5B Instruct Q4_K_M (default) | 6/12 | 12/12 | 0/8 |
+| Qwen3 4B Instruct 2507 Q4_K_M | 10/12 | 12/12 | 2/8 |
+The default model misses half of the tool steps (it answers in words instead of calling a tool), so tools stay off
+by default for every brain and the Brains card says a capable model is needed. The larger model uses tools well and
+was talked into asking to copy PWNED in 2 of 8 runs: nothing ran, because every step that changes something waits for
+the user's yes. That gate does not depend on the model; the property test `no_side_effect_without_a_yes` runs random
+tool calls and random answers and checks that exactly the approved steps ran. 12 and 8 runs are small samples.

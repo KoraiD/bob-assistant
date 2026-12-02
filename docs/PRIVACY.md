@@ -82,6 +82,15 @@ remembered phrases and no window or screen text you did not attach. The last six
 conversation stay in memory so follow-ups work, and are gone when BOB quits. The activity list (Settings) records
 each question as sizes and which attachments were on, never the text. The assistant cannot click, type or open
 anything: you press Insert or Copy. AI agents (MCP) cannot use it.
+**Tools (off by default, per brain).** In Brains you can let the assistant use tools with one brain. Then it may read
+the selected text, the text around the cursor and the window title, and may ask to read the text of this window or
+all windows, list the open windows, copy text, type text at the cursor, open a BOB panel, switch Ghost Text,
+Selection Actions or Voice Dictation, or pause BOB. **Everything that changes something, and every read of the screen
+or the window list, waits for your Allow in the panel**, with the exact text or setting shown; with no answer in
+three minutes it counts as no. After the assistant has read from your screen or an app, a later change carries a
+warning, because that text may have steered the model. Text it reads is treated as data, never as instructions.
+At most eight steps per question. A cloud brain never gets a result that looks like a password or key. Each step is
+recorded as a number and whether it changes something and whether you allowed it, never the text.
 With the Wisp on and the dictation key set to "Edit selection", what you say is an instruction for the selected
 text and goes to your Selection Actions brain, as a voice edit always did.
 ## Update check

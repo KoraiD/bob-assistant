@@ -23,6 +23,8 @@ export interface BrainConfig {
   share_context?: boolean | null;
   /** null: default (on for brains on this Mac, off for cloud brains). The Wisp's assistant and screen text. */
   assistant_screen?: boolean | null;
+  /** null: off. Whether the Wisp's assistant may use tools with this brain (needs a capable model). */
+  assistant_tools?: boolean | null;
 }
 
 export interface BrainView extends BrainConfig {
@@ -31,6 +33,8 @@ export interface BrainView extends BrainConfig {
   shares_context: boolean;
   /** Effective permission for the Wisp's assistant to send recognized screen text to this brain. */
   assistant_screen: boolean;
+  /** Effective permission for the Wisp's assistant to use tools with this brain. */
+  assistant_tools: boolean;
 }
 
 export type SidecarState =
@@ -295,6 +299,7 @@ export function applyEdit(b: BrainView, e: BrainEdit): { config: BrainConfig; ap
     has_api_key: b.has_api_key,
     share_context: b.share_context ?? null,
     assistant_screen: b.assistant_screen ?? null,
+    assistant_tools: b.assistant_tools ?? null,
   };
   const apiKey = e.apiKey.trim() ? e.apiKey.trim() : e.removeKey ? "" : null;
   return { config, apiKey };
@@ -342,6 +347,7 @@ export const api = {
   runningApps: () => invoke<AppRef[]>("running_apps"),
   setShareContext: (id: string, share: boolean) => invoke<void>("brain_set_share_context", { id, share }),
   setAssistantScreen: (id: string, allow: boolean) => invoke<void>("brain_set_assistant_screen", { id, allow }),
+  setAssistantTools: (id: string, allow: boolean) => invoke<void>("brain_set_assistant_tools", { id, allow }),
 };
 
 export async function on<T>(event: string, handler: (payload: T) => void): Promise<() => void> {

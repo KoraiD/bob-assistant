@@ -936,6 +936,7 @@ mod tests {
                 has_api_key: false,
                 share_context: None,
                 assistant_screen: None,
+                assistant_tools: None,
             },
             None,
         )
@@ -1127,6 +1128,7 @@ mod tests {
                 has_api_key: false,
                 share_context: None,
                 assistant_screen: None,
+                assistant_tools: None,
             },
             None,
         )
@@ -1445,6 +1447,7 @@ mod tests {
                 has_api_key: false,
                 share_context: None,
                 assistant_screen: None,
+                assistant_tools: None,
             },
             None,
         )

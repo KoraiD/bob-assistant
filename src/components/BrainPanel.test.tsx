@@ -11,8 +11,8 @@ import { BrainPanel } from "./BrainPanel";
 
 const snapshot: Snapshot = {
   brains: [
-    { id: "builtin", name: "BOB built-in (local)", kind: "builtin", endpoint: "http://127.0.0.1:0", model: null, capabilities: { ghost: true, chat: true }, has_api_key: false, is_cloud: false, shares_context: true, assistant_screen: true },
-    { id: "cloud", name: "Cloud", kind: "open_ai_compatible", endpoint: "https://api.example.com", model: "gpt-x", capabilities: { ghost: false, chat: true }, has_api_key: true, is_cloud: true, shares_context: false, assistant_screen: false },
+    { id: "builtin", name: "BOB built-in (local)", kind: "builtin", endpoint: "http://127.0.0.1:0", model: null, capabilities: { ghost: true, chat: true }, has_api_key: false, is_cloud: false, shares_context: true, assistant_screen: true, assistant_tools: false },
+    { id: "cloud", name: "Cloud", kind: "open_ai_compatible", endpoint: "https://api.example.com", model: "gpt-x", capabilities: { ghost: false, chat: true }, has_api_key: true, is_cloud: true, shares_context: false, assistant_screen: false, assistant_tools: false },
   ],
   roles: { ghost: "builtin", selection: "cloud", dictation: null },
   builtin: { state: "ready", base_url: "http://127.0.0.1:5000" },
@@ -71,6 +71,13 @@ describe("BrainPanel", () => {
     expect(screen.getByRole("checkbox", { name: "Let the assistant read text on my screen with BOB built-in (local)" })).toBeChecked();
     await userEvent.click(cloud);
     expect(invoke).toHaveBeenCalledWith("brain_set_assistant_screen", { id: "cloud", allow: true });
+  });
+  it("lets the user allow tools per brain, off by default (phase 3)", async () => {
+    render(<BrainPanel />);
+    const cloud = await screen.findByRole("checkbox", { name: "Let the assistant use tools with Cloud" });
+    expect(cloud).not.toBeChecked();
+    await userEvent.click(cloud);
+    expect(invoke).toHaveBeenCalledWith("brain_set_assistant_tools", { id: "cloud", allow: true });
   });
   it("labels cloud brains and shows the built-in state and catalog", async () => {
     render(<BrainPanel />);

@@ -204,6 +204,10 @@ public enum NativeEvent: Equatable, Sendable {
     case assistantAsk(id: Int, text: String, context: AssistantContext)
     /// A button in the assistant's answer: "stop", "insert" or "copy".
     case assistantAction(id: Int, kind: String)
+    /// What the helper read for an `assistant_read` (phase 3).
+    case assistantReadResult(id: Int, call: Int, text: String)
+    /// The user's answer to an `assistant_confirm` (phase 3).
+    case assistantConfirmed(id: Int, call: Int, allow: Bool)
     /// `shown`: the suggestion on screen at the key press (code review GT-14), so the core inserts what the user saw.
     case key(Key, shown: String? = nil)
     /// Any `type` this build does not know (decode only).
@@ -245,6 +249,13 @@ public enum CoreCommand: Equatable, Sendable {
     case assistantSubmit(id: Int, text: String)
     /// The assistant's answer so far, or the error to show.
     case assistantAnswer(id: Int, state: AssistantState, text: String)
+    /// The assistant wants to read something: "selection", "field", "window_title", "this_window", "all_windows" or
+    /// "window_list". Answer with `assistant_read_result` (phase 3).
+    case assistantRead(id: Int, call: Int, what: String)
+    /// A line about what the assistant is doing, shown under the question.
+    case assistantStep(id: Int, text: String)
+    /// Ask the user's permission for one step; nothing happens before the answer (phase 3).
+    case assistantConfirm(id: Int, call: Int, title: String, detail: String, warning: String?)
     case quit
     /// Any `type` this build does not know (decode only).
     case unknown
@@ -355,6 +366,14 @@ extension NativeEvent: Codable {
         case "assistant_action":
             self = .assistantAction(id: try c.decode(Int.self, forKey: Keys("id")),
                                     kind: try c.decode(String.self, forKey: Keys("kind")))
+        case "assistant_read_result":
+            self = .assistantReadResult(id: try c.decode(Int.self, forKey: Keys("id")),
+                                        call: try c.decode(Int.self, forKey: Keys("call")),
+                                        text: try c.decode(String.self, forKey: Keys("text")))
+        case "assistant_confirmed":
+            self = .assistantConfirmed(id: try c.decode(Int.self, forKey: Keys("id")),
+                                       call: try c.decode(Int.self, forKey: Keys("call")),
+                                       allow: try c.decode(Bool.self, forKey: Keys("allow")))
         default:
             self = .unknown
         }
@@ -479,6 +498,16 @@ extension NativeEvent: Codable {
             try c.encode("assistant_action", forKey: Keys("type"))
             try c.encode(id, forKey: Keys("id"))
             try c.encode(kind, forKey: Keys("kind"))
+        case let .assistantReadResult(id, call, text):
+            try c.encode("assistant_read_result", forKey: Keys("type"))
+            try c.encode(id, forKey: Keys("id"))
+            try c.encode(call, forKey: Keys("call"))
+            try c.encode(text, forKey: Keys("text"))
+        case let .assistantConfirmed(id, call, allow):
+            try c.encode("assistant_confirmed", forKey: Keys("type"))
+            try c.encode(id, forKey: Keys("id"))
+            try c.encode(call, forKey: Keys("call"))
+            try c.encode(allow, forKey: Keys("allow"))
         case .unknown:
             try c.encode("unknown", forKey: Keys("type"))
         }
@@ -552,6 +581,18 @@ extension CoreCommand: Codable {
                             assistant: try c.decodeIfPresent(WispAssistant.self, forKey: Keys("assistant")) ?? WispAssistant())
         case "assistant_submit":
             self = .assistantSubmit(id: try c.decode(Int.self, forKey: Keys("id")), text: try c.decode(String.self, forKey: Keys("text")))
+        case "assistant_read":
+            self = .assistantRead(id: try c.decode(Int.self, forKey: Keys("id")),
+                                  call: try c.decode(Int.self, forKey: Keys("call")),
+                                  what: try c.decode(String.self, forKey: Keys("what")))
+        case "assistant_step":
+            self = .assistantStep(id: try c.decode(Int.self, forKey: Keys("id")), text: try c.decode(String.self, forKey: Keys("text")))
+        case "assistant_confirm":
+            self = .assistantConfirm(id: try c.decode(Int.self, forKey: Keys("id")),
+                                     call: try c.decode(Int.self, forKey: Keys("call")),
+                                     title: try c.decode(String.self, forKey: Keys("title")),
+                                     detail: try c.decode(String.self, forKey: Keys("detail")),
+                                     warning: try c.decodeIfPresent(String.self, forKey: Keys("warning")))
         case "assistant_answer":
             self = .assistantAnswer(id: try c.decode(Int.self, forKey: Keys("id")),
                                     state: try c.decode(AssistantState.self, forKey: Keys("state")),
@@ -644,6 +685,22 @@ extension CoreCommand: Codable {
             try c.encode("assistant_submit", forKey: Keys("type"))
             try c.encode(id, forKey: Keys("id"))
             try c.encode(text, forKey: Keys("text"))
+        case let .assistantRead(id, call, what):
+            try c.encode("assistant_read", forKey: Keys("type"))
+            try c.encode(id, forKey: Keys("id"))
+            try c.encode(call, forKey: Keys("call"))
+            try c.encode(what, forKey: Keys("what"))
+        case let .assistantStep(id, text):
+            try c.encode("assistant_step", forKey: Keys("type"))
+            try c.encode(id, forKey: Keys("id"))
+            try c.encode(text, forKey: Keys("text"))
+        case let .assistantConfirm(id, call, title, detail, warning):
+            try c.encode("assistant_confirm", forKey: Keys("type"))
+            try c.encode(id, forKey: Keys("id"))
+            try c.encode(call, forKey: Keys("call"))
+            try c.encode(title, forKey: Keys("title"))
+            try c.encode(detail, forKey: Keys("detail"))
+            try c.encodeIfPresent(warning, forKey: Keys("warning"))
         case let .assistantAnswer(id, state, text):
             try c.encode("assistant_answer", forKey: Keys("type"))
             try c.encode(id, forKey: Keys("id"))

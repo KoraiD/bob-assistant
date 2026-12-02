@@ -139,3 +139,35 @@ public enum AssistantReader {
         return target
     }
 }
+
+/// The open windows as one text for the assistant ("Mail — Re: plan"), when it asks for the window list.
+public enum WindowLister {
+    public static let maxLines = 20
+
+    /// Pure: one line per window, apps without a title by name only, the same line only once.
+    public static func format(_ entries: [(app: String, title: String)]) -> String {
+        var seen = Set<String>()
+        var lines: [String] = []
+        for entry in entries {
+            let title = entry.title.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80)
+            let line = title.isEmpty ? entry.app : "\(entry.app) — \(title)"
+            if seen.insert(line).inserted { lines.append(line) }
+            if lines.count == maxLines { break }
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    /// The on-screen windows of regular apps, front to back, without quiet apps, BOB and the system surfaces.
+    public static func read(exclude: Set<String>) -> String {
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+            as? [[String: Any]] else { return "" }
+        var entries: [(app: String, title: String)] = []
+        for window in list where (window[kCGWindowLayer as String] as? Int) == 0 {
+            guard let pid = (window[kCGWindowOwnerPID as String] as? Int).map(pid_t.init),
+                  let app = NSRunningApplication(processIdentifier: pid), app.activationPolicy == .regular,
+                  let bundle = app.bundleIdentifier, !exclude.contains(bundle) else { continue }
+            entries.append((app.localizedName ?? bundle, (window[kCGWindowName as String] as? String) ?? ""))
+        }
+        return format(entries)
+    }
+}

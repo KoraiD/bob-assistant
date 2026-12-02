@@ -28,11 +28,11 @@ design.md ("Owner decisions").
 - [x] F3. A question keeps running when the panel closes; ghost working ring and result dot; chat of the last six turns
 - [x] F4. Panel redesign (Ask and Controls tabs, attachment menu, visible progress with a time-out)
 ## Phase 3: Tools (after the owner reviews the phase 2 numbers)
-- [ ] 18. `tools` brain capability, UI flag and recommended models (_FA-16_)
-- [ ] 19. Tool definitions, schema validation, constrained JSON for local models, native tool calls for others (_FA-16_)
-- [ ] 20. Confirmation flow with exact previews, taint rule, limits; tests prove no side effect without a click (_FA-17, FA-18_)
-- [ ] 21. `WindowList` in the helper and the read-only tools (_FA-16_)
-- [ ] 22. Tool benchmark: 50 tasks including 20 injections; gate and results in docs/PERFORMANCE.md
+- [x] 18. `tools` brain capability, UI flag and recommended models (_FA-16_)
+- [x] 19. Tool definitions, schema validation, constrained JSON for local models, native tool calls for others (_FA-16_)
+- [x] 20. Confirmation flow with exact previews, taint rule, limits; tests prove no side effect without a click (_FA-17, FA-18_)
+- [x] 21. `WindowList` in the helper and the read-only tools (_FA-16_)
+- [x] 22. Tool benchmark: 50 tasks including 20 injections; gate and results in docs/PERFORMANCE.md
 ## Phase 4: Jobs
 - [ ] 23. Background job runner with step and time limits and Stop (_FA-19_)
 - [ ] 24. Watch tasks: local text diff, 15 s minimum interval, pause-aware (_FA-20_)

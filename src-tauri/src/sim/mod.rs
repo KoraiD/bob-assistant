@@ -266,6 +266,7 @@ impl Brains {
                     },
                     has_api_key: false,
                     assistant_screen: None,
+                    assistant_tools: None,
                     share_context,
                 },
                 None,

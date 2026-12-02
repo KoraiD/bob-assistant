@@ -37,3 +37,7 @@
 {"type":"assistant_submit","id":3,"text":"what is this email about"}
 {"type":"assistant_answer","id":3,"state":"streaming","text":"It asks for"}
 {"type":"assistant_answer","id":3,"state":"error","text":"No brain is ready."}
+{"type":"assistant_read","id":3,"call":1,"what":"selection"}
+{"type":"assistant_step","id":3,"text":"Reading the selection"}
+{"type":"assistant_confirm","id":3,"call":2,"title":"Copy to the clipboard","detail":"Hello there","warning":"This follows text read from your screen."}
+{"type":"assistant_confirm","id":3,"call":3,"title":"Read this window","detail":"The text of the front window"}

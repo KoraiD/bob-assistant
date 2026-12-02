@@ -65,6 +65,8 @@ pub struct BrainView {
     pub shares_context: bool,
     /// Effective permission for the Wisp's assistant to send screen text to this brain (FA-13a).
     pub assistant_screen: bool,
+    /// Effective permission for the Wisp's assistant to use tools with this brain.
+    pub assistant_tools: bool,
 }
 
 pub struct BrainService {
@@ -121,6 +123,7 @@ impl BrainService {
                     is_cloud: b.kind != ProviderKind::Builtin && b.is_cloud(),
                     shares_context: b.shares_context(),
                     assistant_screen: b.assistant_reads_screen(),
+                    assistant_tools: b.assistant_uses_tools(),
                     config: b.clone(),
                 })
                 .collect(),
@@ -215,6 +218,20 @@ impl BrainService {
             .cloned()
             .ok_or_else(|| RegistryError::NotFound(id.into()))?;
         config.assistant_screen = Some(allow);
+        next.update(config)?;
+        self.persist(&next).await?;
+        *reg = next;
+        Ok(())
+    }
+    /// Let the Wisp's assistant use tools with one brain (phase 3). Persisted with the brain.
+    pub async fn set_assistant_tools(&self, id: &str, allow: bool) -> Result<(), ServiceError> {
+        let mut reg = self.registry.lock().await;
+        let mut next = reg.clone();
+        let mut config = next
+            .get(id)
+            .cloned()
+            .ok_or_else(|| RegistryError::NotFound(id.into()))?;
+        config.assistant_tools = Some(allow);
         next.update(config)?;
         self.persist(&next).await?;
         *reg = next;
@@ -442,6 +459,7 @@ mod tests {
             has_api_key: false,
             share_context: None,
             assistant_screen: None,
+            assistant_tools: None,
         }
     }
 

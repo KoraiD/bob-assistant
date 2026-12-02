@@ -616,6 +616,24 @@ pub async fn brain_set_assistant_screen(
     changed(&app);
     Ok(())
 }
+#[tauri::command]
+pub async fn brain_set_assistant_tools(
+    app: AppHandle,
+    brains: State<'_, Brains>,
+    id: String,
+    allow: bool,
+) -> Result<(), String> {
+    brains
+        .set_assistant_tools(&id, allow)
+        .await
+        .map_err(|e| e.to_string())?;
+    crate::audit::record(
+        "brain.assistant_tools",
+        serde_json::json!({ "brain": id, "allow": allow }),
+    );
+    changed(&app);
+    Ok(())
+}
 
 // ---- Selection Actions ----
 
@@ -1000,6 +1018,7 @@ mod try_tests {
             has_api_key: false,
             share_context: None,
             assistant_screen: None,
+            assistant_tools: None,
         }
     }
 

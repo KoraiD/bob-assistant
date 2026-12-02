@@ -333,3 +333,69 @@ struct WispChatTests {
         #expect(m.attachments.allSatisfy { !$0.available && !$0.on })
     }
 }
+
+@Suite("Wisp assistant: tools in the panel (phase 3)")
+struct WispToolsTests {
+    final class Recorded {
+        var confirmed: [String] = []
+    }
+
+    private func model() -> (WispMenuModel, Recorded) {
+        let m = WispMenuModel()
+        let r = Recorded()
+        m.assistant = WispAssistant(ready: true, brain: "B", cloud: false, screen: true)
+        m.sendConfirm = { id, call, allow in r.confirmed.append("\(id):\(call):\(allow)") }
+        m.question = "q"
+        m.ask()
+        return (m, r)
+    }
+
+    @Test func stepsAreListedInOrderWhileTheQuestionRuns() {
+        let (m, _) = model()
+        m.addStep(id: 1, "Reading the selected text")
+        m.addStep(id: 1, "Copying text to the clipboard")
+        #expect(m.current?.steps == ["Reading the selected text", "Copying text to the clipboard"])
+        m.showAnswer(id: 1, state: .done, text: "ok")
+        m.addStep(id: 1, "late") // a finished question takes no more steps
+        m.addStep(id: 99, "nobody")
+        #expect(m.current?.steps.count == 2)
+    }
+
+    @Test func aStepThatNeedsAYesWaitsUntilTheUserAnswers() {
+        let (m, r) = model()
+        m.visible = false
+        m.askConfirm(id: 1, call: 2, title: "Copy to the clipboard", detail: "Hello", warning: "Check it.")
+        #expect(m.pendingConfirm && m.unseen, "the ghost can show that something waits")
+        #expect(m.current?.confirm?.detail == "Hello")
+        #expect(r.confirmed.isEmpty, "nothing is sent before the user answers")
+        m.answerConfirm(id: 1, allow: false)
+        #expect(r.confirmed == ["1:2:false"] && !m.pendingConfirm)
+        m.answerConfirm(id: 1, allow: true) // answered once; a second tap does nothing
+        #expect(r.confirmed.count == 1)
+    }
+
+    @Test func aStuckQuestionIsNotGivenUpOnWhileItWorksOrWaits() {
+        let (m, _) = model()
+        var clock = Date(timeIntervalSince1970: 0)
+        m.now = { clock }
+        m.addStep(id: 1, "Reading the selected text")
+        clock = clock.addingTimeInterval(WispMenuModel.stallLimit + 10)
+        m.checkStalled()
+        #expect(m.busy, "it has taken a step")
+    }
+
+    @Test func aFinishedQuestionDropsAWaitingConfirmation() {
+        let (m, _) = model()
+        m.askConfirm(id: 1, call: 1, title: "t", detail: "d", warning: nil)
+        m.showAnswer(id: 1, state: .error, text: "Stopped.")
+        #expect(!m.pendingConfirm)
+    }
+
+    @Test func theWindowListIsShortAndDoesNotRepeat() {
+        let text = WindowLister.format([("Mail", "Re: plan"), ("Mail", "Re: plan"), ("Finder", ""), ("Kiro", "  plan.md  ")])
+        #expect(text == "Mail — Re: plan\nFinder\nKiro — plan.md")
+        let many = (1...50).map { (app: "App \($0)", title: "t") }
+        #expect(WindowLister.format(many).split(separator: "\n").count == WindowLister.maxLines)
+        #expect(WindowLister.format([]).isEmpty)
+    }
+}

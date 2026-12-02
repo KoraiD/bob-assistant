@@ -12,6 +12,7 @@ pub mod activity;
 pub mod app_info;
 pub mod app_settings;
 pub mod assistant;
+pub mod assistant_tools;
 pub mod audit;
 pub mod bench;
 pub mod brain;
@@ -522,6 +523,7 @@ pub fn run() {
             commands::profile_save,
             commands::brain_set_share_context,
             commands::brain_set_assistant_screen,
+            commands::brain_set_assistant_tools,
             commands::selection_get,
             commands::selection_set_settings,
             commands::dictation_get,
@@ -639,7 +641,8 @@ pub fn run() {
                 let sink = observed(&activity);
                 let brains = app.state::<commands::Brains>().inner().clone();
                 let ctx = context.clone();
-                tauri::async_runtime::block_on(async move { assistant::spawn(brains, ctx, sink) })
+                let host = std::sync::Arc::new(wisp::AppHost(app.handle().clone()));
+                tauri::async_runtime::block_on(async move { assistant::spawn(brains, ctx, sink, host) })
             };
             dictation.attach_assistant(assistant.clone());
             app.manage(assistant);
