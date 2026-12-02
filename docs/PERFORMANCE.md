@@ -475,3 +475,12 @@ attached, also when it is nothing. Check on the default model with 5 questions a
 attached (`assistant_says_when_it_cannot_see`): 4 of 5 answered that it cannot see it; the fifth, "Which app am I in
 and what does the window show?", described itself as an assistant in a Mac app. No number was taken before the
 change, so this is a result, not a before/after.
+
+### Screen text for the assistant (2026-12-02)
+The first version read the whole display with the menu bar and Dock and kept 4,000 characters, so the top of the
+screen (menu bar, tab strip) filled the budget. Now each window is read on its own with its app and title as a
+header: up to 12,000 characters for "this window" and 24,000 for "all windows" (six windows, the front one gets half).
+The core shortens it to what the brain can take (7,000 characters for BOB's own brain, whose window is 4,096 tokens
+shared by prompt and answer; 12,000 for other local brains; 24,000 for cloud brains), cutting from the back at a window
+boundary. Not measured on a real screen yet: capture time of six windows and the answer time with 7,000 characters of
+screen text on the built-in brain are owner checks (COMPATIBILITY).

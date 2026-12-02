@@ -68,7 +68,11 @@ out of screenshots and recordings.
 Actions. Attachments are shown as chips under the question, and you switch each off or on:
 - the selected text and the text around the cursor (read through Accessibility when the panel opens);
 - the window title (off by default);
-- text recognized on the screen (off by default, every time): this window or all screens, recognized on this Mac.
+- text recognized on the screen (off by default, every time): this window, or all windows (up to six, front
+  one first, each labeled with its app and title), recognized on this Mac. BOB reads each window itself, so the menu
+  bar, the Dock and the desktop never use up the space, and a window hidden behind another is still read. How much
+  reaches the brain depends on it: about 7,000 characters for BOB's own brain, 12,000 for other brains on this Mac,
+  24,000 for cloud brains. The front window comes first and the rest is cut from the back.
   macOS asks for Screen Recording the first time. Images are never saved or sent. Quiet apps, password fields,
   notification banners, the login window and BOB itself are never read.
 Screen text goes to a brain only if you allowed it for that brain (Brains > "Let the Wisp's assistant send text

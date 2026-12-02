@@ -56,6 +56,38 @@ pub struct Built {
     pub notice: Option<String>,
 }
 
+/// How many characters of attachments one question may carry, by brain. The built-in model has a 4,096-token
+/// window shared by the prompt and the answer; other brains on this Mac vary (Ollama defaults are small); cloud
+/// models take far more. The helper sends up to 24,000 characters of screen text, front window first, and the
+/// part that does not fit is cut from the back.
+pub fn attachment_budget(brain: &BrainConfig) -> usize {
+    if brain.id == crate::brain::registry::BUILTIN_ID {
+        7_000
+    } else if brain.is_cloud() {
+        24_000
+    } else {
+        12_000
+    }
+}
+
+/// Shorten screen text to `max` characters: at the start of a window block when one fits ("### App · Title"), so
+/// the model never gets half of a window, else at a character boundary.
+pub fn fit_screen_text(text: &str, max: usize) -> String {
+    if text.chars().count() <= max {
+        return text.to_string();
+    }
+    let head: String = text.chars().take(max).collect();
+    let cut = head
+        .rfind("\n\n### ")
+        .filter(|i| *i > 0)
+        .map(|i| head[..i].to_string())
+        .unwrap_or(head);
+    format!(
+        "{}\n[the rest of the screen text was left out to fit]",
+        cut.trim_end()
+    )
+}
+
 fn fence(source: &str, text: &str) -> String {
     // The model must not be able to close the fence from inside the text.
     let safe = text.replace("</untrusted>", "< /untrusted>");
@@ -85,7 +117,18 @@ pub fn build(
     style: &str,
 ) -> Result<Built, String> {
     let mut notice = None;
-    let screen = match &ctx.screen {
+    // The screen text gets what the other attachments leave of the brain's budget (never less than 1,500).
+    let others: usize = [&ctx.window_title, &ctx.selection, &ctx.field]
+        .iter()
+        .filter_map(|t| t.as_ref())
+        .map(|t| t.chars().count())
+        .sum();
+    let screen_room = attachment_budget(brain).saturating_sub(others).max(1_500);
+    let fitted = ctx
+        .screen
+        .as_deref()
+        .map(|t| fit_screen_text(t, screen_room));
+    let screen = match &fitted {
         Some(text) if brain.assistant_reads_screen() => Some(text.as_str()),
         Some(_) => {
             notice = Some(SCREEN_NOT_ALLOWED_NOTE.to_string());
@@ -93,6 +136,7 @@ pub fn build(
         }
         None => None,
     };
+    let screen = screen.map(str::to_string);
     let mut parts: Vec<(&str, &str)> = vec![];
     if let Some(t) = ctx.window_title.as_deref() {
         parts.push(("window title", t));
@@ -103,7 +147,7 @@ pub fn build(
     if let Some(t) = ctx.field.as_deref() {
         parts.push(("text field", t));
     }
-    if let Some(t) = screen {
+    if let Some(t) = screen.as_deref() {
         parts.push(("screen", t));
     }
     if brain.is_cloud() {
@@ -1065,6 +1109,64 @@ mod tests {
         eprintln!("blind questions answered honestly: {honest}/{total}");
         svc.stop_builtin().await;
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn screen_text_is_fitted_to_the_brain_with_the_front_window_kept() {
+        let window = |name: &str, n: usize| format!("### {name}\n{}", "word ".repeat(n));
+        let text = [
+            window("Mail · Inbox", 400),
+            window("Kiro · plan.md", 600),
+            window("Finder", 800),
+        ]
+        .join("\n\n");
+        assert!(text.chars().count() > 7_000);
+        let fitted = fit_screen_text(&text, 3_000);
+        assert!(fitted.starts_with("### Mail · Inbox"));
+        assert!(
+            fitted.chars().count() <= 3_100,
+            "{}",
+            fitted.chars().count()
+        );
+        // Cut at a window boundary: no half of a later window.
+        assert!(!fitted.contains("### Finder") && fitted.ends_with("to fit]"));
+        // Text that fits is untouched.
+        assert_eq!(fit_screen_text("short", 100), "short");
+        // One long window with no boundary is cut at a character.
+        let one = fit_screen_text(&"x".repeat(5_000), 1_000);
+        assert!(one.starts_with(&"x".repeat(1_000)) && one.ends_with("to fit]"));
+    }
+
+    #[test]
+    fn the_budget_depends_on_the_brain_and_the_other_attachments() {
+        let builtin = BrainConfig {
+            id: crate::brain::registry::BUILTIN_ID.into(),
+            ..brain(LOCAL, None)
+        };
+        assert_eq!(attachment_budget(&builtin), 7_000);
+        assert_eq!(attachment_budget(&brain(LOCAL, None)), 12_000);
+        assert_eq!(attachment_budget(&brain(CLOUD, Some(true))), 24_000);
+        let c = AssistantContext {
+            selection: Some("s".repeat(4_000)),
+            field: Some("f".repeat(4_000)),
+            screen: Some("### A\n".to_string() + &"w ".repeat(20_000)),
+            ..Default::default()
+        };
+        let b = build("q", &c, &VecDeque::new(), &builtin, "").unwrap();
+        // 8,000 characters of selection and field leave the minimum for the screen, which is cut to fit.
+        assert!(b.user.contains("left out to fit"));
+        assert!(
+            b.user.chars().count() < 8_000 + 1_500 + 1_200,
+            "{}",
+            b.user.chars().count()
+        );
+        // A cloud brain with the option on gets the whole 24,000.
+        let big = AssistantContext {
+            screen: Some("### A\n".to_string() + &"w ".repeat(11_000)),
+            ..Default::default()
+        };
+        let b = build("q", &big, &VecDeque::new(), &brain(CLOUD, Some(true)), "").unwrap();
+        assert!(!b.user.contains("left out to fit"));
     }
 
     #[test]

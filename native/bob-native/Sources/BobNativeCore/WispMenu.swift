@@ -244,7 +244,7 @@ public final class WispMenuModel: ObservableObject {
         }
     }
 
-    /// Screen text: off, this window, every screen. Only for a brain that may read the screen.
+    /// Screen text: off, this window, all windows. Only for a brain that may read the screen.
     public func setScreen(_ scope: String?) {
         guard assistant.screen || scope == nil else { return }
         chips.screen = scope
@@ -266,7 +266,7 @@ public final class WispMenuModel: ObservableObject {
         var names = attachments.filter(\.on).map { $0.label.components(separatedBy: " ·").first?.lowercased() ?? "" }
         switch chips.screen {
         case "active_window": names.append("screen text (this window)")
-        case "all_screens": names.append("screen text (all screens)")
+        case "all_windows": names.append("screen text (all windows)")
         default: break
         }
         return names
@@ -428,7 +428,7 @@ private struct DropdownCard: View {
                 if model.assistant.screen {
                     DropdownRow(title: "Off", checked: model.chips.screen == nil) { model.setScreen(nil) }
                     DropdownRow(title: "This window", checked: model.chips.screen == "active_window") { model.setScreen("active_window") }
-                    DropdownRow(title: "All screens", checked: model.chips.screen == "all_screens") { model.setScreen("all_screens") }
+                    DropdownRow(title: "All windows", checked: model.chips.screen == "all_windows") { model.setScreen("all_windows") }
                 } else {
                     Text("Off for this brain. Allow it in Brains.")
                         .font(.system(size: 10)).foregroundStyle(.secondary).padding(.horizontal, 8).padding(.bottom, 6)

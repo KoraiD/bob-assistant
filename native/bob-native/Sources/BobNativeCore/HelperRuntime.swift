@@ -497,11 +497,11 @@ public final class HelperRuntime: @unchecked Sendable {
                 + "Privacy & Security, then ask again. Nothing was sent.")
             return
         }
-        let scope: ContextScope = scopeName == "all_screens" ? .allScreens : .activeWindow
+        let scope: ContextScope = scopeName == "all_windows" ? .allScreens : .activeWindow
         let exclude = screen.policy.exclude
         let pid = target.pid
         Task.detached(priority: .userInitiated) { [weak self] in
-            let recognized = (try? await ScreenContext.capture(scope: scope, pid: pid, exclude: exclude)) ?? ""
+            let recognized = (try? await ScreenContext.assistantCapture(scope: scope, pid: pid, exclude: exclude)) ?? ""
             DispatchQueue.main.async {
                 guard let self else { return }
                 let context = AssistantContextBuilder.context(target: target, chips: chips, screen: recognized)

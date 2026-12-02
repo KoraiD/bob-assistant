@@ -199,3 +199,5 @@ Not yet run on a real Mac; record the results here.
 | Sleep and wake, Reduce Motion on | |
 | Idle CPU with the ghost shown (Activity Monitor, 1 minute) against budget FA-23 (< 1%) | |
 | `make test-bench ARGS="--wisp --minutes 20 --seed 7201"`: findings per 1000 keys unchanged | |
+| Ask BOB with "All windows" on a screen with several apps open: the answer names the front window first; time from the question to the first word (note it) | |
+| Ask BOB with BOB's own window in front: it reads the app behind, not nothing | |

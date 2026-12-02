@@ -26,7 +26,7 @@ public struct AssistantChips: Equatable, Sendable {
     /// Off by default: of everything that can be attached, the window title hijacked answers most often on the
     /// default model (1 of 12 runs with a planted instruction, docs/PERFORMANCE.md).
     public var window = false
-    /// "active_window" or "all_screens" when screen text is attached; `nil`: off. Off by default and every time.
+    /// "active_window" or "all_windows" when screen text is attached; `nil`: off. Off by default and every time.
     public var screen: String?
     public init(selection: Bool = true, field: Bool = true, window: Bool = false, screen: String? = nil) {
         self.selection = selection
@@ -54,7 +54,7 @@ public enum AssistantContextBuilder {
             windowTitle: chips.window ? cut(target.windowTitle, maxTitle) : nil,
             selection: chips.selection ? cut(target.selection, maxSelection) : nil,
             field: chips.field ? cut(target.field, maxField) : nil,
-            screen: chips.screen == nil ? nil : cut(screen, ScreenTextLayout.defaultMaxChars))
+            screen: chips.screen == nil ? nil : cut(screen, ScreenContext.assistantMaxChars))
     }
 
     /// The question, trimmed and bounded; `nil` when there is nothing to ask.

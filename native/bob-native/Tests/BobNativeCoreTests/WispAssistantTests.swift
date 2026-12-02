@@ -68,6 +68,24 @@ struct WispAssistantContextTests {
     }
 }
 
+@Suite("Wisp assistant: screen text budgets")
+struct WispScreenBudgetTests {
+    @Test func theFrontWindowGetsHalfAndTheRestShareTheRest() {
+        #expect(ScreenContext.windowBudgets(count: 0, total: 24_000).isEmpty)
+        #expect(ScreenContext.windowBudgets(count: 1, total: 12_000) == [12_000])
+        #expect(ScreenContext.windowBudgets(count: 3, total: 24_000) == [12_000, 6_000, 6_000])
+        let six = ScreenContext.windowBudgets(count: 6, total: 24_000)
+        #expect(six.first == 12_000 && six.dropFirst().allSatisfy { $0 == 2_400 })
+        #expect(six.reduce(0, +) <= 24_000)
+    }
+
+    @Test func aSmallBudgetIsNeverExceeded() {
+        let b = ScreenContext.windowBudgets(count: 3, total: 3_000)
+        #expect(b.reduce(0, +) <= 3_000 && b.first == 1_500)
+        #expect(b.allSatisfy { $0 >= 0 })
+    }
+}
+
 @Suite("Wisp assistant: the chat in the panel")
 struct WispChatTests {
     private let target = AssistantTarget(app: "com.apple.mail", pid: 42, windowTitle: "Re: plan",
@@ -222,8 +240,8 @@ struct WispChatTests {
         let (on, _) = model()
         on.setScreen("active_window")
         #expect(on.chips.screen == "active_window")
-        on.setScreen("all_screens")
-        #expect(on.chips.screen == "all_screens")
+        on.setScreen("all_windows")
+        #expect(on.chips.screen == "all_windows")
         on.setScreen(nil)
         #expect(on.chips.screen == nil)
     }
@@ -232,10 +250,10 @@ struct WispChatTests {
         let (m, _) = model()
         #expect(m.attachShort == "Selected text +1")
         m.toggleAttachment("window")
-        m.setScreen("all_screens")
+        m.setScreen("all_windows")
         #expect(m.attachShort == "Selected text +3", "the label counts the rest instead of listing them")
         #expect(m.attachShort.count < 20)
-        #expect(m.attachSummary.contains("screen text (all screens)"), "the full text stays for the tooltip")
+        #expect(m.attachSummary.contains("screen text (all windows)"), "the full text stays for the tooltip")
         m.toggleAttachment("selection")
         m.toggleAttachment("field")
         m.toggleAttachment("window")
@@ -307,8 +325,8 @@ struct WispChatTests {
         #expect(m.attachSummary == "Nothing attached")
         m.toggleAttachment("window")
         #expect(m.attachSummary == "Includes: window title")
-        m.setScreen("all_screens")
-        #expect(m.attachSummary == "Includes: window title, screen text (all screens)")
+        m.setScreen("all_windows")
+        #expect(m.attachSummary == "Includes: window title, screen text (all windows)")
         let items = m.attachments
         #expect(items.first { $0.id == "selection" }?.label == "Selected text · 23 characters")
         m.target = AssistantTarget(app: "com.apple.mail")

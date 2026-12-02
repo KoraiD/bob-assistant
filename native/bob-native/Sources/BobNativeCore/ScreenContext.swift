@@ -150,7 +150,7 @@ public final class ScreenContext: @unchecked Sendable {
                 images.append(try await shot(filter))
             }
         }
-        return images.map(recognize).filter { !$0.isEmpty }.joined(separator: "\n\n")
+        return images.map { recognize($0) }.filter { !$0.isEmpty }.joined(separator: "\n\n")
             .prefix(ScreenTextLayout.defaultMaxChars).description
     }
 
@@ -164,7 +164,7 @@ public final class ScreenContext: @unchecked Sendable {
         return (match?[kCGWindowNumber as String] as? Int).map(CGWindowID.init)
     }
 
-    static func shot(_ filter: SCContentFilter) async throws -> CGImage {
+    static func shot(_ filter: SCContentFilter, maxPixels: Int = ScreenContext.maxPixels) async throws -> CGImage {
         let config = SCStreamConfiguration()
         let scale = CGFloat(filter.pointPixelScale)
         var width = filter.contentRect.width * scale
@@ -181,7 +181,7 @@ public final class ScreenContext: @unchecked Sendable {
         return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
     }
 
-    static func recognize(_ image: CGImage) -> String {
+    static func recognize(_ image: CGImage, maxChars: Int = ScreenTextLayout.defaultMaxChars) -> String {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = true
@@ -195,6 +195,76 @@ public final class ScreenContext: @unchecked Sendable {
             guard let top = obs.topCandidates(1).first else { return nil }
             return ScreenTextLayout.Line(text: top.string, box: obs.boundingBox)
         }
-        return ScreenTextLayout.join(lines)
+        return ScreenTextLayout.join(lines, maxChars: maxChars)
+    }
+
+    // MARK: the assistant's capture
+
+    /// The most text one assistant capture returns; the core shortens it to what the brain can take.
+    public static let assistantMaxChars = 24_000
+    /// Windows read for "all windows", front to back.
+    public static let assistantMaxWindows = 6
+    /// Wider than the Ghost Text capture: a window's own text is small on a big display.
+    static let assistantPixels = 3600
+
+    /// How much text each window gets (pure, unit-tested): the front window gets up to half the budget, the rest
+    /// share what is left, never less than `floor` characters unless the budget is gone.
+    public static func windowBudgets(count: Int, total: Int, floor: Int = 2_000) -> [Int] {
+        guard count > 0 else { return [] }
+        var remaining = total
+        var out: [Int] = []
+        for i in 0..<count {
+            let left = count - i
+            let share = i == 0 && count > 1 ? total / 2 : max(remaining / left, min(floor, remaining))
+            let take = min(max(share, 0), remaining)
+            out.append(take)
+            remaining -= take
+        }
+        return out
+    }
+
+    /// Window ids from front to back (CGWindowList is ordered that way).
+    static func frontToBackIDs() -> [CGWindowID] {
+        let list = (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+            as? [[String: Any]]) ?? []
+        return list.compactMap { ($0[kCGWindowNumber as String] as? Int).map(CGWindowID.init) }
+    }
+
+    /// Text for the assistant: the content of the windows the user is working in, front first, with a header per
+    /// window. It reads each window itself (not the whole display), so the menu bar, the Dock and the desktop never
+    /// take the budget, and a window that is covered by another is still read. Quiet apps, BOB and the system
+    /// surfaces are skipped. `activeWindow`: the window of `pid` (else the front one). `allScreens`: up to
+    /// `assistantMaxWindows` windows.
+    static func assistantCapture(scope: ContextScope, pid: pid_t, exclude: Set<String>) async throws -> String {
+        guard scope != .accessibility else { return "" }
+        let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
+        let order = frontToBackIDs()
+        let rank = Dictionary(uniqueKeysWithValues: order.enumerated().map { ($1, $0) })
+        var windows = content.windows.filter {
+            $0.windowLayer == 0 && $0.frame.width >= 200 && $0.frame.height >= 120
+                && !exclude.contains($0.owningApplication?.bundleIdentifier ?? "")
+        }
+        windows.sort { (rank[$0.windowID] ?? Int.max) < (rank[$1.windowID] ?? Int.max) }
+        var chosen: [SCWindow]
+        let total: Int
+        if scope == .activeWindow {
+            let mine = windows.first { $0.owningApplication?.processID == pid }
+            chosen = (mine ?? windows.first).map { [$0] } ?? []
+            total = 12_000
+        } else {
+            chosen = Array(windows.prefix(assistantMaxWindows))
+            total = assistantMaxChars
+        }
+        let budgets = windowBudgets(count: chosen.count, total: total)
+        var out: [String] = []
+        for (window, budget) in zip(chosen, budgets) where budget > 0 {
+            let image = try await shot(SCContentFilter(desktopIndependentWindow: window), maxPixels: assistantPixels)
+            let text = recognize(image, maxChars: budget)
+            guard !text.isEmpty else { continue }
+            let app = window.owningApplication?.applicationName ?? "App"
+            let title = (window.title ?? "").prefix(80)
+            out.append("### \(app)\(title.isEmpty ? "" : " · \(title)")\n\(text)")
+        }
+        return out.joined(separator: "\n\n")
     }
 }
