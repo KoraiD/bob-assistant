@@ -17,7 +17,9 @@ stitched into one app. Secondary strengths: haunted UI (Costume Contest flavor),
 2. **Voice Dictation (required):** hold a hotkey, speak, release; clean text lands at the caret.
 3. **Selection Actions (required):** highlight text, press a hotkey, rephrase / fix / summarize /
    translate / custom prompt, replaced in place.
-4. Optional, cut first: MCP chat mode, extra brain providers.
+4. **The Wisp (optional):** a floating ghost with a panel and an assistant you can ask about what you attach. Tools are off
+   by default and always ask before changing anything. See `docs/WISP.md` and spec `floating-assistant`.
+5. Optional, cut first: MCP chat mode, extra brain providers.
 
 ## Product principles
 - **Bring Your Own Brain:** every capability works with a local sidecar model, Ollama, LM Studio or any

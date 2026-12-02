@@ -54,6 +54,9 @@ pub struct ChatRequest {
     pub user: String,
     pub max_tokens: u32,
     pub temperature: f32,
+    /// Let a thinking model reason before it answers (slower; the reasoning is never shown). Only the built-in
+    /// server is told; other brains choose for themselves.
+    pub thinking: bool,
 }
 
 /// One parsed streaming event.
@@ -126,7 +129,7 @@ pub fn completion_body(d: Dialect, req: &CompletionRequest, model: Option<&str>)
     }
 }
 
-pub fn chat_body(req: &ChatRequest, model: Option<&str>) -> Value {
+pub fn chat_body(d: Dialect, req: &ChatRequest, model: Option<&str>) -> Value {
     let mut v = json!({
         "messages": [
             {"role": "system", "content": req.system},
@@ -138,6 +141,9 @@ pub fn chat_body(req: &ChatRequest, model: Option<&str>) -> Value {
     });
     if let Some(m) = model {
         v["model"] = json!(m);
+    }
+    if d == Dialect::LlamaCpp {
+        v["chat_template_kwargs"] = json!({"enable_thinking": req.thinking});
     }
     v
 }
@@ -269,18 +275,35 @@ mod tests {
 
     #[test]
     fn chat_body_has_system_then_user() {
-        let b = chat_body(
-            &ChatRequest {
-                system: "S".into(),
-                user: "U".into(),
-                max_tokens: 5,
-                temperature: 0.3,
-            },
-            None,
-        );
+        let req = ChatRequest {
+            system: "S".into(),
+            user: "U".into(),
+            max_tokens: 5,
+            temperature: 0.3,
+            thinking: false,
+        };
+        let b = chat_body(Dialect::OpenAi, &req, None);
         assert_eq!(b["messages"][0], json!({"role":"system","content":"S"}));
         assert_eq!(b["messages"][1], json!({"role":"user","content":"U"}));
         assert!(b.get("model").is_none());
+    }
+
+    #[test]
+    fn only_the_builtin_server_is_told_whether_to_think() {
+        let req = |thinking| ChatRequest {
+            system: "S".into(),
+            user: "U".into(),
+            max_tokens: 5,
+            temperature: 0.0,
+            thinking,
+        };
+        let llama = chat_body(Dialect::LlamaCpp, &req(true), None);
+        assert_eq!(llama["chat_template_kwargs"]["enable_thinking"], true);
+        let llama = chat_body(Dialect::LlamaCpp, &req(false), None);
+        assert_eq!(llama["chat_template_kwargs"]["enable_thinking"], false);
+        // OpenAI itself rejects fields it does not know.
+        let other = chat_body(Dialect::OpenAi, &req(true), None);
+        assert!(other.get("chat_template_kwargs").is_none());
     }
 
     #[test]

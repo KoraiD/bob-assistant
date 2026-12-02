@@ -138,10 +138,12 @@ export default function App() {
   };
 
   return (
-    <div className="relative flex min-h-screen">
-      <aside className="sidebar flex w-56 shrink-0 flex-col gap-4 px-3 pb-4 pt-12" style={{ borderRight: "1px solid var(--border)" }}>
+    <div className="relative flex h-screen overflow-hidden">
+      <aside className="sidebar flex w-56 shrink-0 flex-col pt-12" style={{ borderRight: "1px solid var(--border)" }}>
         {/* Space for the traffic lights; dragging here moves the window. */}
         <div data-tauri-drag-region className="absolute left-0 top-0 h-10 w-56" aria-hidden />
+        {/* Only this part scrolls, so a short window never pushes the name under the traffic lights. */}
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3 pb-4">
         <header className="px-2">
           <h1 className="text-xl font-semibold tracking-tight">BOB</h1>
           <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
@@ -185,10 +187,12 @@ export default function App() {
         <footer className="mt-auto px-2 text-[11px]" style={{ color: "var(--text-muted)" }}>
           {formatBuild(info)}
         </footer>
+        </div>
       </aside>
-      <main className="relative min-w-0 flex-1 px-8 pb-8 pt-10" aria-label={current.label} style={{ background: "var(--bg)" }}>
+      <main className="relative flex min-h-0 min-w-0 flex-1 flex-col pt-10" aria-label={current.label} style={{ background: "var(--bg)" }}>
         <div data-tauri-drag-region className="absolute left-0 right-0 top-0 h-10" aria-hidden />
-        <h2 className="panel-in mb-4 text-[20px] font-semibold">{current.label}</h2>
+        <h2 className="panel-in shrink-0 px-8 pb-4 text-[20px] font-semibold">{current.label}</h2>
+        <div className="min-h-0 flex-1 overflow-y-auto px-8 pb-8">
         {panel === "overview" && (
           <div className="panel-in mb-6">
             <p style={{ color: "var(--text-muted)" }}>
@@ -197,6 +201,7 @@ export default function App() {
           </div>
         )}
         <div className="panel-body">{body[panel]}</div>
+        </div>
       </main>
       {tour && <OnboardingWizard onClose={() => setTour(false)} />}
     </div>

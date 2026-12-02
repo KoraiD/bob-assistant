@@ -22,6 +22,11 @@ A sidebar holds the BOB title, the live orb and seven panels: Overview, Ghost Te
 Brains, Personalize, About. First run opens a five-step welcome tour (welcome, permissions, brain, voice, cheat sheet).
 About reopens it and holds the theme choice: Midnight (default), Daylight, or Match macOS.
 
+The Wisp is a separate native surface (a small ghost, plus a panel with the same palette) and has its own page in the
+side menu. Its panel draws dropdowns itself because a system menu closes at once in a panel that is not the key
+window. The window does not scroll as a whole: the side menu and the page scroll on their own, so the BOB name never
+slides under the window buttons. The ghost shows a turning ring while a question runs, a dot when an answer is waiting
+and an orange dot for a failure or a confirmation.
 ## Orb states
 idle (floats), listening (ring pulses), thinking (ring spins), haunting (glow: a suggestion is visible), error (pumpkin
 ring plus BOB's message). The core derives the state from the commands the engines send to the helper

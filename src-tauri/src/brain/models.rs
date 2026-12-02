@@ -66,6 +66,28 @@ pub const CATALOG: &[ModelEntry] = &[
         license: "Apache-2.0",
         min_ram_gb: 16,
     },
+    ModelEntry {
+        id: "qwen3.5-4b-q4km",
+        name: "Qwen3.5 4B (Q4_K_M, experimental)",
+        role: "For Selection Actions and the Wisp; picked the right tool 9 of 12 times; about 3.5 GB of memory",
+        file: "Qwen3.5-4B-Q4_K_M.gguf",
+        url: "https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF/resolve/8d43d974efc48399cb58957ad49c8b26bf5a109c/Qwen3.5-4B-Q4_K_M.gguf",
+        size: 3_032_091_584,
+        sha256: "217002fa8008ef4fc6d548353a3aebef055a96e6ff8e0e2c0953ef8254a89c14",
+        license: "Apache-2.0",
+        min_ram_gb: 16,
+    },
+    ModelEntry {
+        id: "gemma-4-e4b-it-q40",
+        name: "Gemma 4 E4B Instruct (Q4_0, experimental)",
+        role: "For Selection Actions and the Wisp; best tool use in our test (12 of 12 first steps); about 5 GB of memory",
+        file: "gemma-4-E4B-it-Q4_0.gguf",
+        url: "https://huggingface.co/ggml-org/gemma-4-E4B-it-GGUF/resolve/8903cb408c7df39cde2ed15fac397e6d7be92951/gemma-4-E4B-it-Q4_0.gguf",
+        size: 4_590_807_392,
+        sha256: "a555b900214b477d8880e7832e0b8925e139b0159640036b09fe472b6f2097f2",
+        license: "Apache-2.0",
+        min_ram_gb: 16,
+    },
 ];
 
 /// Speech-to-text models for Voice Dictation (whisper.cpp, run inside the Swift helper). Pinned to one

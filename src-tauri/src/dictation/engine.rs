@@ -810,6 +810,7 @@ async fn run_cleanup(
             // Two characters per token (code review VD-03, as SA-01); a cut answer is never used.
             max_tokens: ((text.chars().count() / 2) as u32 * 3 / 2 + 64).min(4096),
             temperature: 0.2,
+            thinking: false,
         })
         .await
         .map_err(|e| e.to_string())?;

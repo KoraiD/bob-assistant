@@ -26,6 +26,22 @@ All notable changes to BOB. The format follows [Keep a Changelog](https://keepac
   the ghost shows a turning ring while it works and a dot when the answer is ready. Nothing is typed without your click. Screen text is off unless you attach it, and a cloud
   brain only gets it if you allow that for the brain (Brains). With the dictation key set to "Ask BOB" you can
   ask by voice. A cloud brain never gets anything that looks like a password or key.
+- Two optional models in Brains > Built-in models (marked experimental, Apache-2.0, SHA-256 verified): Qwen3.5 4B and
+  Gemma 4 E4B. Gemma 4 E4B picked the right first tool step in 12 of 12 test cases (the default model: 6 of 12).
+  They are also more likely to follow instructions hidden in text you attach, so the default stays the small model
+  ([docs/PERFORMANCE.md](docs/PERFORMANCE.md)). Thinking is off for the built-in server and on only for the assistant's
+  tool steps.
+- docs/WISP.md: how the Wisp works, a safety analysis (15 threats, each with the tests that check it) and how to test it.
+### Changed
+- The window no longer scrolls as a whole: the side menu and the page scroll on their own, so in a small window the BOB
+  name no longer slides under the window buttons.
+- The Test button in Brains says what it checked ("Working · Ghost Text answers · instructions answer" for the
+  built-in brain) and explains itself in a tooltip.
+### Fixed
+- The Test button always failed for the built-in brain ("neither completions nor chat worked"): the probes ask for one
+  or two tokens, and the server ending them at that limit was counted as a failure.
+- A tool call the model wrote after a sentence ("OK, I will copy it. {"tool": ...}") was shown as plain text, so no
+  Allow card appeared and nothing happened. It is now treated as a tool call.
 ## [0.5.0-beta.4] - 2026-11-30
 A beta build with a fix for reopening the window.
 ### Fixed

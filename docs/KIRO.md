@@ -12,11 +12,12 @@ produced. _Owner: add any use of the Kiro CLI, Web or Crew here, and how they co
 
 ## Spec-driven development
 
-Nine specs in `.kiro/specs/`, each with `requirements.md` (EARS, with IDs such as GT-7 or SA-6), `design.md`
+Ten specs in `.kiro/specs/`, each with `requirements.md` (EARS, with IDs such as GT-7 or SA-6), `design.md`
 (components, sequence diagrams and correctness properties) and `tasks.md` (each task linked to requirement IDs):
 `native-bridge`, `brain-router`, `ghost-text`, `personal-context`, `selection-actions`, `voice-dictation`,
-`haunted-ui`, `packaging-release` and `code-review` (95 findings from a simulator, a typing Test Bench and a
-review, each fixed with a test).
+`haunted-ui`, `packaging-release`, `code-review` (95 findings from a simulator, a typing Test Bench and a
+review, each fixed with a test) and `floating-assistant` (the Wisp: ghost, panel, assistant and tools; its safety
+analysis in [WISP.md](WISP.md) maps each threat to the test that checks it).
 
 What it changed:
 - **Tests came from the requirements.** Each requirement ID became a named test, so coverage gaps were visible.

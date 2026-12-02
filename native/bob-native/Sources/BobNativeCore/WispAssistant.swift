@@ -100,23 +100,31 @@ public enum AssistantReader {
     /// The app the user is working in: the frontmost one, or, when BOB's own window is in front (its settings page
     /// is open), the topmost window of another app. A quiet app in front is never skipped past: nothing is read.
     static func targetApp(exclude: Set<String>) -> (bundle: String, pid: pid_t)? {
-        let own = ScreenContext.ownBundleIds
-        if let front = NSWorkspace.shared.frontmostApplication, let bundle = front.bundleIdentifier {
-            if !own.contains(bundle) { return exclude.contains(bundle) ? nil : (bundle, front.processIdentifier) }
+        let front = NSWorkspace.shared.frontmostApplication.flatMap { app in
+            app.bundleIdentifier.map { (bundle: $0, pid: app.processIdentifier) }
         }
-        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
-            as? [[String: Any]] else { return nil }
-        for window in list {
-            guard (window[kCGWindowLayer as String] as? Int) == 0,
-                  let pid = (window[kCGWindowOwnerPID as String] as? Int).map(pid_t.init),
-                  let app = NSRunningApplication(processIdentifier: pid),
-                  app.activationPolicy == .regular, let bundle = app.bundleIdentifier,
-                  !own.contains(bundle) else { continue }
-            return exclude.contains(bundle) ? nil : (bundle, pid)
+        var windows: [(bundle: String, pid: pid_t)] = []
+        if let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+            as? [[String: Any]] {
+            for window in list where (window[kCGWindowLayer as String] as? Int) == 0 {
+                guard let pid = (window[kCGWindowOwnerPID as String] as? Int).map(pid_t.init),
+                      let app = NSRunningApplication(processIdentifier: pid),
+                      app.activationPolicy == .regular, let bundle = app.bundleIdentifier else { continue }
+                windows.append((bundle, pid))
+            }
         }
-        return nil
+        return pickTarget(front: front, windows: windows, exclude: exclude, own: ScreenContext.ownBundleIds)
     }
-
+    /// Pure: the app to read. The frontmost one unless it is BOB; then the topmost window of another app. An app on
+    /// the quiet list is never read, and never skipped past to reach something behind it.
+    static func pickTarget(
+        front: (bundle: String, pid: pid_t)?, windows: [(bundle: String, pid: pid_t)],
+        exclude: Set<String>, own: Set<String>
+    ) -> (bundle: String, pid: pid_t)? {
+        if let front, !own.contains(front.bundle) { return exclude.contains(front.bundle) ? nil : front }
+        guard let top = windows.first(where: { !own.contains($0.bundle) }) else { return nil }
+        return exclude.contains(top.bundle) ? nil : top
+    }
     /// The target app's focused element, its selection, the text around the cursor and the window title.
     /// `exclude` holds the quiet apps, BOB and the system surfaces that are never read.
     public static func read(exclude: Set<String>) -> AssistantTarget {

@@ -164,7 +164,7 @@ impl HttpBrain {
             return Ok(script(req));
         }
         let d = self.config.dialect();
-        let body = dialect::chat_body(req, self.config.model.as_deref());
+        let body = dialect::chat_body(d, req, self.config.model.as_deref());
         let resp = send(self.post(dialect::chat_path(d), &body)).await?;
         Ok(events(resp, dialect::parse_chat_event))
     }
@@ -210,6 +210,7 @@ impl HttpBrain {
             user: "Say hi.".into(),
             max_tokens: 2,
             temperature: 0.0,
+            thinking: false,
         };
         report.capabilities.chat = drain_ok(self.chat_stream_unchecked(&chat_probe).await).await;
         if !report.capabilities.ghost && !report.capabilities.chat {
@@ -233,7 +234,8 @@ fn model_ids(v: &serde_json::Value) -> Vec<String> {
 async fn drain_ok(r: Result<TokenStream, BrainError>) -> bool {
     let Ok(mut s) = r else { return false };
     while let Some(item) = s.next().await {
-        if item.is_err() {
+        // The probes ask for 1 or 2 tokens, so the server ends them at its limit. That is a working answer.
+        if matches!(item, Err(e) if !matches!(e, BrainError::Cut)) {
             return false;
         }
     }
@@ -563,6 +565,7 @@ mod tests {
             user: "u".into(),
             max_tokens: 4,
             temperature: 0.0,
+            thinking: false,
         };
         let out = collect(brain.chat_stream(&req).await.unwrap()).await;
         assert_eq!(out, vec![Ok("Hi".to_string()), Ok("!".to_string())]);
@@ -626,6 +629,7 @@ mod tests {
             user: "u".into(),
             max_tokens: 1,
             temperature: 0.0,
+            thinking: false,
         };
         assert_eq!(
             brain.chat_stream(&req).await.err(),
@@ -663,6 +667,7 @@ mod tests {
             user: "private text".into(),
             max_tokens: 1,
             temperature: 0.0,
+            thinking: false,
         };
         assert!(matches!(
             brain.chat_stream(&req).await.err(),
@@ -732,6 +737,33 @@ mod tests {
         );
     }
 
+    /// The probes ask for one or two tokens, so every real server stops them at the limit.
+    #[tokio::test]
+    async fn an_answer_cut_at_the_probe_limit_still_proves_the_capability() {
+        let server = TestServer::start(|req| match req.path.as_str() {
+            "/health" => Response::json(200, serde_json::json!({"status":"ok"})),
+            "/completion" => Response::sse(
+                &[
+                    r#"{"content":".","stop":false}"#,
+                    r#"{"content":"","stop":true,"stop_type":"limit"}"#,
+                ],
+                Duration::ZERO,
+            ),
+            "/v1/chat/completions" => Response::sse(
+                &[
+                    r#"{"choices":[{"delta":{"content":"Hi"}}]}"#,
+                    r#"{"choices":[{"delta":{},"finish_reason":"length"}]}"#,
+                ],
+                Duration::ZERO,
+            ),
+            _ => Response::new(404),
+        })
+        .await;
+        let brain = HttpBrain::new(config(ProviderKind::Builtin, &server.base), None).unwrap();
+        let r = brain.test().await;
+        assert!(r.error.is_none(), "{r:?}");
+        assert!(r.capabilities.ghost && r.capabilities.chat, "{r:?}");
+    }
     #[tokio::test]
     async fn unreachable_servers_are_reported_not_hung() {
         // Port 9 (discard) on loopback is closed on macOS dev machines and CI runners.

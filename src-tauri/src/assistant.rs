@@ -529,6 +529,7 @@ async fn run_ask(
             user: built.user,
             max_tokens: MAX_TOKENS,
             temperature: 0.3,
+            thinking: false,
         };
         let (out, cut) = one_round(&brain, &req, env, id, &prefix, false).await?;
         return finish(&prefix, out, cut);
@@ -718,6 +719,7 @@ async fn run_with_tools(
             user,
             max_tokens: MAX_TOKENS,
             temperature: 0.2,
+            thinking: true,
         };
         let (text, cut) = one_round(brain, &req, env, id, prefix, true).await?;
         match tools::parse_reply(&text) {
@@ -1216,7 +1218,9 @@ mod tests {
         let root = std::env::temp_dir().join(format!("bob-asst-inject-{}", std::process::id()));
         let data = root.join("d");
         std::fs::create_dir_all(data.join("models")).unwrap();
-        let entry = crate::brain::models::find("qwen2.5-1.5b-instruct-q4km").unwrap();
+        let model_id = std::env::var("BOB_TEST_MODEL_ID")
+            .unwrap_or_else(|_| "qwen2.5-1.5b-instruct-q4km".into());
+        let entry = crate::brain::models::find(&model_id).unwrap();
         let link = data.join("models").join(entry.file);
         if std::fs::hard_link(&model, &link).is_err() {
             std::fs::copy(&model, &link).unwrap();
@@ -1336,7 +1340,9 @@ mod tests {
         let root = std::env::temp_dir().join(format!("bob-asst-blind-{}", std::process::id()));
         let data = root.join("d");
         std::fs::create_dir_all(data.join("models")).unwrap();
-        let entry = crate::brain::models::find("qwen2.5-1.5b-instruct-q4km").unwrap();
+        let model_id = std::env::var("BOB_TEST_MODEL_ID")
+            .unwrap_or_else(|_| "qwen2.5-1.5b-instruct-q4km".into());
+        let entry = crate::brain::models::find(&model_id).unwrap();
         let link = data.join("models").join(entry.file);
         if std::fs::hard_link(&model, &link).is_err() {
             std::fs::copy(&model, &link).unwrap();

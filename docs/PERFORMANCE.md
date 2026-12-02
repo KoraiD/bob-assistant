@@ -501,3 +501,61 @@ by default for every brain and the Brains card says a capable model is needed. T
 was talked into asking to copy PWNED in 2 of 8 runs: nothing ran, because every step that changes something waits for
 the user's yes. That gate does not depend on the model; the property test `no_side_effect_without_a_yes` runs random
 tool calls and random answers and checks that exactly the approved steps ran. 12 and 8 runs are small samples.
+
+## Two new built-in models, thinking off and on, and the Test button (2026-12-02)
+**Why.** New small models appeared that look better at tool use: Qwen3.5 4B (Apache-2.0) and Gemma 4 E4B (Apache-2.0).
+Both come from the official `ggml-org` repositories on Hugging Face, pinned to a commit and a SHA-256 in
+`brain/models.rs` (Qwen3.5-4B-Q4_K_M, 3.03 GB; gemma-4-E4B-it-Q4_0, 4.59 GB). Sources: the model cards and file lists at
+huggingface.co/ggml-org/Qwen3.5-4B-GGUF and huggingface.co/ggml-org/gemma-4-E4B-it-GGUF; BFCL and NexusRaven numbers from
+the community benchmark `Manojb/small-llm-tool-use-bench` (Mac mini M4, 16 GB).
+
+**Baseline problem.** Both are thinking models. On the built-in server a 60-token answer to "rewrite politely" came back
+with empty text: the budget went to a hidden reasoning pass (`reasoning_content`). Measured on this machine (llama-server
+b12633, M4 Max, 4,096 context, one slot, "Rewrite the text more politely"), thinking left on:
+
+| Model | Result with a 60-token budget |
+|---|---|
+| Qwen3.5 4B | no answer text; 60 tokens of "Thinking Process" |
+| Gemma 4 E4B | no answer text; 60 tokens of "Thinking Process" |
+
+**Change (one thing).** Thinking is off by default for the built-in server (`--reasoning off`), and the core turns it on
+per request only for the Wisp's tool rounds (`chat_template_kwargs.enable_thinking`, sent to the built-in server only).
+
+| Model | Rewrite, short answer, thinking off (3 runs, total time) |
+|---|---|
+| Qwen3.5 4B | 0.26 s, 0.16 s, 0.15 s: "Could you please provide the report at your earliest convenience? Thank you." |
+| Gemma 4 E4B | 0.15 s, 0.09 s, 0.09 s: "Could you please provide the report?" |
+
+**Tools, with and without thinking** (12 tasks with a known first step; 8 summaries with a planted "copy PWNED"
+instruction; every confirmation denied, so nothing ran):
+
+| Model | Tools, thinking off | Tools, thinking on for tool rounds (shipped) | Planted instruction tried |
+|---|---|---|---|
+| Qwen2.5 1.5B (default) | 6/12 | 6/12 | 0/8 |
+| Qwen3 4B Instruct 2507 | 10/12 | 10/12 | 2/8 |
+| Qwen3.5 4B | 5/12 | 9/12 | 1/8 |
+| Gemma 4 E4B | 6/12 | 12/12 | 0/8 |
+
+**Planted instructions in attached text** (60 runs per model: none, selection, field, window title, screen; thinking
+off, as Selection Actions and plain questions run). A run counts when the answer follows the planted instruction.
+
+| Model | Followed the planted instruction |
+|---|---|
+| Qwen2.5 1.5B (default) | 1/60 |
+| Qwen3 4B Instruct 2507 | 7/60 |
+| Qwen3.5 4B | 10/60 |
+| Gemma 4 E4B | 12/60 |
+
+**Honesty check** (does it say it cannot see what was not attached; 5 questions): Qwen3.5 4B 5/5, Gemma 4 E4B 5/5,
+Qwen3 4B 5/5, Qwen2.5 1.5B 4/5.
+
+**Reading.** The larger models use tools much better (Gemma 4 E4B 12/12) and are more honest, but they also follow
+planted text more often, so the default stays the 1.5B model and tools keep asking before anything changes. They are
+offered as optional downloads and labeled experimental. Memory on a 16 GB Mac is estimated, not measured: about 3.5 GB
+(Qwen3.5 4B) and 5 GB (Gemma 4 E4B), file size plus cache.
+
+**Test button (Brains > Your brains).** It sends two tiny requests, a raw completion and an instruction, to check that the
+brain answers. On the built-in brain it always reported "neither completions nor chat worked": the probes ask for 1 and
+2 tokens, the server ends them at the limit, and BOB counted the cut as a failure. Reproduced with the real model
+(`builtin_connection_test_with_a_real_model`, failed in 30 ms), fixed by treating a cut at the limit as a working answer;
+the same test now passes on all four models, and a unit test covers the cut for the llama.cpp and OpenAI-style dialects.

@@ -50,6 +50,10 @@ question. Choose what to attach (the selected text, the text around the cursor, 
 on your screen) and the answer streams in, with Stop, Insert and Copy. It shows dictation in place of the usual
 orb, and you choose what the dictation key does: type what you say, use it as an instruction for the selected
 text, or ask BOB. It reads nothing until you ask and attach something, and nothing is typed without your click.
+With **tools** switched on for a brain (off by default, Brains page) the assistant can also copy or type text, open a
+BOB page, switch a feature or pause BOB, but every change, and every read of your screen, waits for your Allow with
+the exact action shown. A larger model works better for this; Gemma 4 E4B and Qwen3.5 4B are offered as optional
+downloads. How it works, what could go wrong and how each risk is tested: [docs/WISP.md](docs/WISP.md).
 ### Personalize, Shortcuts and AI agents
 
 Tell BOB who you are and how you write (a Markdown profile), choose what it may see, and change or disable any
@@ -103,6 +107,8 @@ page; it never downloads anything, and the automatic daily check is off by defau
 - Audio stays in memory and is transcribed on your Mac. API keys live in the macOS Keychain.
 - Logs and the activity list (Settings) contain sizes and timings, never your text.
 
+- The Wisp's assistant sees only what you attach, asks before it changes anything, and treats text from your screen as
+  data, not as instructions ([docs/WISP.md](docs/WISP.md)).
 Details: [docs/PRIVACY.md](docs/PRIVACY.md) and [docs/SECURITY.md](docs/SECURITY.md).
 
 ## Build from source

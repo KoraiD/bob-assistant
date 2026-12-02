@@ -139,6 +139,10 @@ pub fn build_args(cfg: &SidecarConfig, socket: &Path, key_file: &Path) -> Vec<St
         "99".into(),
         "--flash-attn".into(),
         "auto".into(),
+        // Thinking models (Qwen3.5, Gemma 4) would spend their first seconds on a hidden reasoning pass, which
+        // is too slow for Selection Actions and can use up a short answer budget before any text appears.
+        "--reasoning".into(),
+        "off".into(),
     ]
 }
 
@@ -509,6 +513,10 @@ mod tests {
         assert!(!joined.contains("--port") && !joined.contains("127.0.0.1"));
         assert!(joined.contains("--api-key-file /tmp/rt/llama.key"));
         assert!(args.contains(&"--no-webui".to_string()));
+        assert!(
+            joined.contains("--reasoning off"),
+            "no hidden thinking pass"
+        );
         assert!(
             !args.iter().any(|a| a == "--api-key"),
             "the key must never be on the command line"

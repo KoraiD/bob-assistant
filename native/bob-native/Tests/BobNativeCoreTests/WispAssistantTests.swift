@@ -398,4 +398,21 @@ struct WispToolsTests {
         #expect(WindowLister.format(many).split(separator: "\n").count == WindowLister.maxLines)
         #expect(WindowLister.format([]).isEmpty)
     }
+    @Test func aQuietAppIsNeverReadAndNeverSkippedPast() {
+        let bob = "dev.bob.assistant"
+        let own: Set<String> = [bob]
+        let quiet: Set<String> = ["com.1password.1password"]
+        let mail = (bundle: "com.apple.mail", pid: pid_t(10))
+        let vault = (bundle: "com.1password.1password", pid: pid_t(11))
+        let me = (bundle: bob, pid: pid_t(12))
+        func pick(front: (bundle: String, pid: pid_t)?, _ windows: [(bundle: String, pid: pid_t)]) -> String? {
+            AssistantReader.pickTarget(front: front, windows: windows, exclude: quiet, own: own)?.bundle
+        }
+        #expect(pick(front: mail, [mail, vault]) == "com.apple.mail")
+        #expect(pick(front: vault, [vault, mail]) == nil, "a quiet app in front gives nothing, not the app behind it")
+        #expect(pick(front: me, [me, mail, vault]) == "com.apple.mail", "BOB in front: the app the user came from")
+        #expect(pick(front: me, [me, vault, mail]) == nil, "a quiet window above the other app is not skipped")
+        #expect(pick(front: me, [me]) == nil)
+        #expect(pick(front: nil, []) == nil)
+    }
 }

@@ -855,6 +855,7 @@ async fn run_action(
             user: text.to_string(),
             max_tokens: actions::max_tokens(action, text.chars().count()),
             temperature: 0.3,
+            thinking: false,
         })
         .await
         .map_err(|e| e.to_string())?;

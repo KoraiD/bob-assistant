@@ -556,6 +556,36 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    /// The Test button on the built-in brain, against the real llama-server.
+    /// `BOB_TEST_MODEL=<gguf> BOB_TEST_MODEL_ID=<catalog id> cargo test --lib builtin_connection_test -- --ignored --nocapture`.
+    #[tokio::test]
+    #[ignore = "needs the real llama-server binary and a GGUF model"]
+    async fn builtin_connection_test_with_a_real_model() {
+        let Some(model) = std::env::var_os("BOB_TEST_MODEL").map(PathBuf::from) else {
+            eprintln!("SKIPPED: set BOB_TEST_MODEL=/path/to/model.gguf");
+            return;
+        };
+        let id = std::env::var("BOB_TEST_MODEL_ID")
+            .unwrap_or_else(|_| "qwen2.5-1.5b-instruct-q4km".into());
+        let (svc, root) = service("realtest");
+        let entry = models::find(&id).unwrap();
+        let link = models::installed_path(svc.models_dir(), entry);
+        std::fs::create_dir_all(link.parent().unwrap()).unwrap();
+        if std::fs::hard_link(&model, &link).is_err() {
+            std::fs::copy(&model, &link).unwrap();
+        }
+        svc.start_builtin(&id, Duration::from_secs(180))
+            .await
+            .unwrap();
+        svc.builtin_ready(Duration::from_secs(180)).await.unwrap();
+        let started = std::time::Instant::now();
+        let report = svc.test(BUILTIN_ID).await.unwrap();
+        eprintln!("{id}: {report:?} in {:?}", started.elapsed());
+        assert!(report.reachable && report.error.is_none(), "{report:?}");
+        assert!(report.capabilities.ghost && report.capabilities.chat);
+        svc.stop_builtin().await;
+        let _ = std::fs::remove_dir_all(&root);
+    }
     #[tokio::test]
     async fn the_builtin_brain_needs_a_running_sidecar() {
         let (svc, root) = service("builtin");

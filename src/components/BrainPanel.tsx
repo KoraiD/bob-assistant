@@ -245,7 +245,7 @@ function BrainCard({ brain, onChanged }: { brain: BrainView; onChanged: () => vo
           )}
         </div>
         <div className="flex shrink-0 gap-2">
-          <Button onClick={test} disabled={testing}>
+          <Button onClick={test} disabled={testing} title="Sends two tiny requests (a Ghost Text one and an instruction) to check that this brain answers">
             {testing ? "Testing..." : "Test"}
           </Button>
           {brain.kind !== "builtin" && !editing && (
@@ -326,7 +326,7 @@ function BrainCard({ brain, onChanged }: { brain: BrainView; onChanged: () => vo
         <p className="mt-2 text-xs" data-testid={`report-${brain.id}`} style={{ color: report.error ? "var(--danger)" : "var(--text-muted)" }}>
           {report.error
             ? report.error
-            : `Reachable in ${report.latency_ms} ms${report.models.length ? ` · ${report.models.length} model(s)` : ""} · ghost ${report.capabilities.ghost ? "yes" : "no"} · chat ${report.capabilities.chat ? "yes" : "no"}`}
+            : `${brain.kind === "builtin" ? "Working" : `Reachable in ${report.latency_ms} ms${report.models.length ? ` · ${report.models.length} model(s)` : ""}`} · Ghost Text ${report.capabilities.ghost ? "answers" : "does not answer"} · instructions ${report.capabilities.chat ? "answer" : "do not answer"}`}
         </p>
       )}
     </li>

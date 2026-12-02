@@ -187,6 +187,7 @@ pub async fn brain_try(
                     user: prompt.clone(),
                     max_tokens: 120,
                     temperature: 0.4,
+                    thinking: false,
                 })
                 .await
         };
