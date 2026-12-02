@@ -8,8 +8,29 @@ import SwiftUI
 public final class WispMenuModel: ObservableObject {
     public enum Tab: String, CaseIterable, Identifiable {
         case ask = "Ask"
+        case tasks = "Tasks"
         case controls = "Controls"
         public var id: String { rawValue }
+    }
+
+    /// A background task (phase 4): "do this" with tools, or "watch this window". One runs at a time; the last few
+    /// stay in the list, in memory only.
+    public struct TaskItem: Equatable, Identifiable {
+        public enum Kind: String, CaseIterable, Identifiable {
+            case task, watch
+            public var id: String { rawValue }
+            public var title: String { self == .task ? "Do this" : "Watch this window" }
+        }
+        public var id: Int
+        public var kind: Kind
+        public var text: String
+        public var state: AssistantState
+        /// The latest status while it runs ("Watching. Looked 12 times…"), the result when it is done.
+        public var result: String
+        public var startedAt: Date
+        public var steps: [String] = []
+        public var confirm: Confirmation?
+        public var isBusy: Bool { state == .thinking || state == .streaming }
     }
 
     /// One question and what became of it. The last few stay in the panel, so a long answer is still there
@@ -38,6 +59,11 @@ public final class WispMenuModel: ObservableObject {
     }
 
     public static let maxTurns = 6
+    public static let maxTasks = 8
+    /// A task description is cut to this many characters (the core cuts at the same length).
+    public static let maxTaskChars = 600
+    /// Steps of one task that stay on screen.
+    public static let maxTaskSteps = 30
     /// A question that gets no word back in this long is given up on (the core normally answers within seconds).
     public static let stallLimit: TimeInterval = 45
 
@@ -60,11 +86,20 @@ public final class WispMenuModel: ObservableObject {
     /// The input field has the keyboard (the panel is the key window).
     @Published public var typing = false
     @Published public var turns: [Turn] = []
+    @Published public var tasks: [TaskItem] = []
+    @Published public var taskKind: TaskItem.Kind = .task
+    @Published public var taskText = ""
+    /// A finished answer or task failed while the panel was closed (the ghost shows an orange dot).
+    @Published public var unseenFailed = false
     /// An answer arrived while the panel was closed: the ghost says so until the panel is opened.
     @Published public var unseen = false
     /// The panel is on screen.
     public var visible = false {
-        didSet { if visible { unseen = false } }
+        didSet {
+            if visible { unseen = false; unseenFailed = false }
+            // The core notifies about a task only while the panel is closed.
+            if visible != oldValue { send("panel_state", visible ? "open" : "closed") }
+        }
     }
     /// (kind, value) of a `wisp_action`.
     public var send: (String, String?) -> Void = { _, _ in }
@@ -72,6 +107,9 @@ public final class WispMenuModel: ObservableObject {
     public var sendAssistant: (Int, String) -> Void = { _, _ in }
     /// A question to send: id, text, chips, target. The runtime captures screen text when asked to, then sends it.
     public var onAsk: (Int, String, AssistantChips, AssistantTarget) -> Void = { _, _, _, _ in }
+    /// A task to start: id, text, kind ("task" or "watch"), target (the window to watch). The runtime checks
+    /// that the window can be watched, then sends it.
+    public var onTask: (Int, String, String, AssistantTarget) -> Void = { _, _, _, _ in }
     /// (id, call, allow) of an `assistant_confirmed`.
     public var sendConfirm: (Int, Int, Bool) -> Void = { _, _, _ in }
     /// Make the panel the key window so the input field can type.
@@ -80,6 +118,8 @@ public final class WispMenuModel: ObservableObject {
     public var close: () -> Void = {}
     public var now: () -> Date = { Date() }
     private var nextId = 1
+    /// Task ids sit between the chat's and the spoken questions' (the core keeps one id space).
+    private var nextTaskId = 500_000
 
     public init() {}
 
@@ -138,7 +178,51 @@ public final class WispMenuModel: ObservableObject {
     public var current: Turn? { turns.last }
     public var busy: Bool { current?.isBusy ?? false }
     /// Some step waits for a yes or no.
-    public var pendingConfirm: Bool { turns.contains { $0.confirm != nil } }
+    public var pendingConfirm: Bool { turns.contains { $0.confirm != nil } || tasks.contains { $0.confirm != nil } }
+    /// Something runs: a question or a task (the ghost turns its ring).
+    public var working: Bool { busy || runningTask != nil }
+    public var runningTask: TaskItem? { tasks.first { $0.isBusy } }
+    public var canStartTask: Bool {
+        assistant.ready && assistant.tools && runningTask == nil && AssistantContextBuilder.question(taskText) != nil
+            && (taskKind == .task || (assistant.screen && target.pid != 0))
+    }
+    /// Why the Tasks tab cannot start one yet (empty when it can).
+    public var taskBlocker: String {
+        if !assistant.ready { return "Choose a brain first (Brains)." }
+        if !assistant.tools { return "Tasks use tools. Turn on tools for this brain in Brains; BOB still asks before it changes anything." }
+        if taskKind == .watch && !assistant.screen { return "Watching reads text on your screen. Allow it for this brain in Brains." }
+        if taskKind == .watch && target.pid == 0 { return "Open the Wisp from the window you want to watch." }
+        if runningTask != nil { return "One task runs at a time. Stop it or wait until it is done." }
+        return ""
+    }
+
+    public func startTask() {
+        guard canStartTask, taskBlocker.isEmpty, let text = AssistantContextBuilder.question(taskText) else { return }
+        let id = nextTaskId
+        nextTaskId += 1
+        let kind = taskKind
+        tasks.append(TaskItem(id: id, kind: kind, text: String(text.prefix(Self.maxTaskChars)), state: .thinking,
+                              result: "", startedAt: now()))
+        if tasks.count > Self.maxTasks { tasks.removeFirst(tasks.count - Self.maxTasks) }
+        taskText = ""
+        onTask(id, text, kind.rawValue, target)
+    }
+
+    /// The runtime could not start the task (for example, no window to watch).
+    public func failTask(id: Int, _ message: String) {
+        showAnswer(id: id, state: .error, text: message)
+    }
+
+    public func stopTask(_ id: Int) {
+        guard let t = tasks.first(where: { $0.id == id }), t.isBusy else { return }
+        sendAssistant(id, "stop")
+    }
+    public func insertTask(_ id: Int) {
+        if let t = tasks.first(where: { $0.id == id }), t.state == .done, !t.result.isEmpty { sendAssistant(id, "insert") }
+    }
+    public func copyTask(_ id: Int) {
+        if let t = tasks.first(where: { $0.id == id }), t.state == .done, !t.result.isEmpty { sendAssistant(id, "copy") }
+    }
     public var canAsk: Bool { assistant.ready && !busy && AssistantContextBuilder.question(question) != nil }
 
     /// Starter questions for an empty chat.
@@ -209,21 +293,43 @@ public final class WispMenuModel: ObservableObject {
 
     /// An answer update from the core. Updates for questions that are gone are ignored.
     public func showAnswer(id: Int, state: AssistantState, text: String) {
+        if let t = tasks.firstIndex(where: { $0.id == id }) {
+            tasks[t].state = state
+            tasks[t].result = text
+            if state == .done || state == .error {
+                tasks[t].confirm = nil
+                if !visible { unseen = true; unseenFailed = state == .error }
+            }
+            return
+        }
         guard let i = turns.firstIndex(where: { $0.id == id }) else { return }
         turns[i].state = state
         turns[i].text = text
         if state == .done || state == .error { turns[i].confirm = nil }
-        if !visible && (state == .done || state == .error) { unseen = true }
+        if !visible && (state == .done || state == .error) {
+            unseen = true
+            unseenFailed = state == .error
+        }
     }
 
     /// A line about what the assistant is doing.
     public func addStep(id: Int, _ text: String) {
+        if let t = tasks.firstIndex(where: { $0.id == id }), tasks[t].isBusy {
+            tasks[t].steps.append(text)
+            if tasks[t].steps.count > Self.maxTaskSteps { tasks[t].steps.removeFirst(tasks[t].steps.count - Self.maxTaskSteps) }
+            return
+        }
         guard let i = turns.firstIndex(where: { $0.id == id }), turns[i].isBusy else { return }
         turns[i].steps.append(text)
     }
 
     /// The assistant asks permission. The panel shows the exact action; the ghost shows that it waits.
     public func askConfirm(id: Int, call: Int, title: String, detail: String, warning: String?) {
+        if let t = tasks.firstIndex(where: { $0.id == id }), tasks[t].isBusy {
+            tasks[t].confirm = Confirmation(call: call, title: title, detail: detail, warning: warning)
+            if !visible { unseen = true }
+            return
+        }
         guard let i = turns.firstIndex(where: { $0.id == id }), turns[i].isBusy else { return }
         turns[i].confirm = Confirmation(call: call, title: title, detail: detail, warning: warning)
         if !visible { unseen = true }
@@ -231,6 +337,11 @@ public final class WispMenuModel: ObservableObject {
 
     /// The user's answer to the step that waits.
     public func answerConfirm(id: Int, allow: Bool) {
+        if let t = tasks.firstIndex(where: { $0.id == id }), let c = tasks[t].confirm {
+            tasks[t].confirm = nil
+            sendConfirm(id, c.call, allow)
+            return
+        }
         guard let i = turns.firstIndex(where: { $0.id == id }), let c = turns[i].confirm else { return }
         turns[i].confirm = nil
         sendConfirm(id, c.call, allow)
@@ -353,6 +464,7 @@ struct WispMenuView: View {
                 Group {
                     switch model.tab {
                     case .ask: AskTab(model: model, inputFocused: $inputFocused)
+                    case .tasks: TasksTab(model: model)
                     case .controls: ControlsTab(model: model)
                     }
                 }
@@ -727,6 +839,104 @@ private struct WaitingView: View {
                     .monospacedDigit()
             }
             .onChange(of: context.date) { _, _ in model.checkStalled() }
+        }
+    }
+}
+
+/// The Tasks tab (phase 4): start a task or a watch, see what runs and what finished.
+private struct TasksTab: View {
+    @ObservedObject var model: WispMenuModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if model.tasks.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    Spacer()
+                    Text("Tasks that keep running").font(.system(size: 14, weight: .semibold))
+                    Text("Give BOB a job and it works on it while you do something else. It stops after 25 steps or 10 minutes, "
+                        + "asks before it changes anything, and ends when BOB quits. A watch looks at a window about every "
+                        + "15 seconds, on this Mac, and tells you when it shows what you asked for.")
+                        .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                }
+                .padding(.horizontal, 16)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        ForEach(model.tasks.reversed()) { TaskRow(model: model, item: $0) }
+                    }
+                    .padding(14)
+                }
+            }
+            Divider().opacity(0.3)
+            composer
+        }
+    }
+
+    private var composer: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Picker("", selection: $model.taskKind) {
+                ForEach(WispMenuModel.TaskItem.Kind.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented).labelsHidden()
+            HStack(spacing: 6) {
+                TextField(model.taskKind == .task ? "What should BOB do?" : "Tell me when this window shows…",
+                          text: $model.taskText)
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit { model.startTask() }
+                Button { model.startTask() } label: {
+                    Image(systemName: "play.circle.fill").font(.system(size: 22))
+                        .foregroundStyle(model.canStartTask ? Theme.ink : Color.white.opacity(0.25))
+                }
+                .buttonStyle(.plain)
+                .disabled(!model.canStartTask)
+                .accessibilityLabel("Start")
+            }
+            if !model.taskBlocker.isEmpty {
+                Text(model.taskBlocker).font(.system(size: 10)).foregroundStyle(Theme.warn)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(12)
+    }
+}
+
+private struct TaskRow: View {
+    @ObservedObject var model: WispMenuModel
+    let item: WispMenuModel.TaskItem
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label(item.text, systemImage: item.kind == .watch ? "eye" : "checklist")
+                .font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(3)
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(Array(item.steps.suffix(6).enumerated()), id: \.offset) { _, step in
+                    Label(step, systemImage: "arrow.turn.down.right").font(.system(size: 11)).foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+                if let confirm = item.confirm {
+                    ConfirmCard(model: model, id: item.id, confirm: confirm)
+                } else if item.isBusy && item.result.isEmpty {
+                    WaitingView(model: model, startedAt: item.startedAt)
+                } else {
+                    Text(item.result).font(.system(size: 12))
+                        .foregroundStyle(item.state == .error ? Theme.warn : Color.white)
+                        .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                if item.isBusy {
+                    Button("Stop") { model.stopTask(item.id) }.controlSize(.small)
+                } else if item.state == .done && item.kind == .task {
+                    HStack(spacing: 8) {
+                        Button("Insert") { model.insertTask(item.id) }.controlSize(.small)
+                        Button("Copy") { model.copyTask(item.id) }.controlSize(.small)
+                    }
+                }
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 10).fill(Theme.card))
         }
     }
 }

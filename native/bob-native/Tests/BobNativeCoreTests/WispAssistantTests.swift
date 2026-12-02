@@ -416,3 +416,122 @@ struct WispToolsTests {
         #expect(pick(front: nil, []) == nil)
     }
 }
+
+@Suite("Wisp assistant: tasks and watches (phase 4)")
+struct WispTaskTests {
+    private let target = AssistantTarget(app: "com.apple.mail", pid: 42, windowTitle: "Re: plan")
+    final class Recorded {
+        var actions: [String] = []
+        var sent: [String] = []
+    }
+    private func model(screen: Bool = true) -> (WispMenuModel, Recorded) {
+        let m = WispMenuModel()
+        let r = Recorded()
+        m.assistant = WispAssistant(ready: true, brain: "B", cloud: false, screen: screen)
+        m.target = target
+        m.sendAssistant = { id, kind in r.actions.append("\(id):\(kind)") }
+        m.send = { kind, value in r.sent.append("\(kind):\(value ?? "-")") }
+        return (m, r)
+    }
+
+    private final class TaskLog {
+        var started: [String] = []
+        var confirmed: [String] = []
+    }
+    private func taskModel(tools: Bool = true, screen: Bool = true) -> (WispMenuModel, Recorded, TaskLog) {
+        let (m, r) = model(screen: screen)
+        m.assistant = WispAssistant(ready: true, brain: "B", cloud: false, screen: screen, tools: tools)
+        let log = TaskLog()
+        m.onTask = { id, text, kind, _ in log.started.append("\(id):\(kind):\(text)") }
+        m.sendConfirm = { id, call, allow in log.confirmed.append("\(id):\(call):\(allow)") }
+        return (m, r, log)
+    }
+    @Test func aTaskNeedsToolsAndRunsOneAtATime() {
+        let (off, _, offLog) = taskModel(tools: false)
+        off.taskText = "tidy my notes"
+        #expect(!off.canStartTask && off.taskBlocker.contains("Turn on tools"))
+        off.startTask()
+        #expect(offLog.started.isEmpty && off.tasks.isEmpty)
+        let (m, r, log) = taskModel()
+        m.taskText = "list my windows"
+        #expect(m.canStartTask && m.taskBlocker.isEmpty)
+        m.startTask()
+        #expect(log.started == ["500000:task:list my windows"])
+        #expect(m.taskText.isEmpty && m.tasks.count == 1 && m.runningTask?.id == 500_000)
+        m.taskText = "second"
+        #expect(!m.canStartTask && m.taskBlocker.contains("One task runs at a time"))
+        m.stopTask(500_000)
+        #expect(r.actions == ["500000:stop"])
+        m.showAnswer(id: 500_000, state: .error, text: "Stopped.")
+        #expect(m.runningTask == nil && m.canStartTask)
+    }
+    @Test func aWatchNeedsTheScreenOptionAndTheWindowItWatches() {
+        let (m, _, log) = taskModel(screen: false)
+        m.taskKind = .watch
+        m.taskText = "tell me when the build is done"
+        #expect(!m.canStartTask && m.taskBlocker.contains("reads text on your screen"))
+        let (ok, _, okLog) = taskModel()
+        ok.taskKind = .watch
+        ok.taskText = "tell me when the build is done"
+        ok.target = AssistantTarget()
+        #expect(!ok.canStartTask && ok.taskBlocker.contains("from the window you want to watch"))
+        ok.target = AssistantTarget(app: "com.apple.mail", pid: 42)
+        ok.startTask()
+        #expect(okLog.started == ["500000:watch:tell me when the build is done"])
+        #expect(log.started.isEmpty)
+    }
+    @Test func aTaskShowsItsStepsStatusConfirmationAndResult() {
+        let (m, _, log) = taskModel()
+        m.taskText = "copy my plan"
+        m.startTask()
+        let id = 500_000
+        m.addStep(id: id, "Reading the selected text")
+        m.showAnswer(id: id, state: .streaming, text: "Watching. Looked 3 times")
+        m.askConfirm(id: id, call: 2, title: "Copy this text?", detail: "plan", warning: nil)
+        #expect(m.pendingConfirm && m.tasks[0].steps == ["Reading the selected text"] && m.working)
+        m.answerConfirm(id: id, allow: true)
+        #expect(log.confirmed == ["500000:2:true"] && !m.pendingConfirm)
+        m.visible = false
+        m.showAnswer(id: id, state: .done, text: "Copied your plan.")
+        #expect(m.unseen && !m.unseenFailed && !m.working && m.tasks[0].result == "Copied your plan.")
+        m.insertTask(id)
+        m.copyTask(id)
+    }
+    @Test func aFailedTaskWhileClosedIsMarkedFailedAndTheChatIsUntouched() {
+        let (m, r, _) = taskModel()
+        m.taskText = "x task"
+        m.startTask()
+        m.showAnswer(id: 500_000, state: .error, text: "The task stopped after 10 minutes.")
+        #expect(m.unseen && m.unseenFailed)
+        m.visible = true
+        #expect(!m.unseen && !m.unseenFailed)
+        #expect(m.turns.isEmpty && !m.busy, "the chat does not see tasks")
+        #expect(r.sent.contains("panel_state:open"))
+        m.visible = false
+        #expect(r.sent.last == "panel_state:closed")
+    }
+    @Test func theTaskListIsBounded() {
+        let (m, _, _) = taskModel()
+        for n in 0..<(WispMenuModel.maxTasks + 4) {
+            m.taskText = "job \(n)"
+            m.startTask()
+            m.showAnswer(id: 500_000 + n, state: .done, text: "ok")
+        }
+        #expect(m.tasks.count == WispMenuModel.maxTasks)
+        m.taskText = String(repeating: "a", count: 2_000)
+        m.startTask()
+        #expect(m.tasks.last?.text.count == WispMenuModel.maxTaskChars)
+    }
+    @Test func aWatchReadsOnlyAVisibleWindowOfAnAppThatIsNotQuiet() {
+        let own: Set<String> = ["dev.bob.assistant"]
+        let quiet: Set<String> = ["com.1password.1password"]
+        func may(_ bundle: String?, _ pid: pid_t, onScreen: [pid_t]) -> Bool {
+            WatchGuard.mayRead(bundle: bundle, pid: pid, exclude: quiet, own: own, onScreen: onScreen)
+        }
+        #expect(may("com.apple.mail", 10, onScreen: [3, 10]))
+        #expect(!may("com.apple.mail", 10, onScreen: [3]), "minimized, closed or on another Space")
+        #expect(!may("com.1password.1password", 11, onScreen: [11]), "a quiet app is never read")
+        #expect(!may("dev.bob.assistant", 12, onScreen: [12]), "BOB itself is never read")
+        #expect(!may(nil, 13, onScreen: [13]))
+    }
+}

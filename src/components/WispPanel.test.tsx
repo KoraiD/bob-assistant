@@ -15,7 +15,7 @@ import { WispPanel } from "./WispPanel";
 
 let wisp: WispSettings;
 beforeEach(() => {
-  wisp = { enabled: false, voice_function: "dictate", hide_for_sharing: false, hide_when_paused: false, hotkey: { key_code: 49, modifiers: ["control", "option"] }, positions: [{ display: "d1", x: 1, y: 2 }] };
+  wisp = { enabled: false, voice_function: "dictate", hide_for_sharing: false, hide_when_paused: false, notify_tasks: false, hotkey: { key_code: 49, modifiers: ["control", "option"] }, positions: [{ display: "d1", x: 1, y: 2 }] };
   invoke.mockReset();
   invoke.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
     switch (cmd) {
@@ -58,6 +58,8 @@ describe("WispPanel", () => {
     await waitFor(() => expect(wisp.hide_for_sharing).toBe(true));
     await userEvent.click(screen.getByRole("switch", { name: "Hide while BOB is paused" }));
     await waitFor(() => expect(wisp.hide_when_paused).toBe(true));
+    await userEvent.click(screen.getByRole("switch", { name: "Tell me when a task needs me or is done" }));
+    await waitFor(() => expect(wisp.notify_tasks).toBe(true));
   });
 
   it("follows the close button on the ghost (the setting must not stay on)", async () => {

@@ -1,6 +1,9 @@
 //! The Wisp's assistant (spec `floating-assistant`, phase 2): answers a question about what the user attached
 //! (selection, field text, window title, screen text). It only produces text. It has no tools and changes
 //! nothing; the user presses Insert or Copy. Question text, attachments and answers are never logged (FA-21).
+mod jobs;
+pub use jobs::{Limits, Notice};
+
 use crate::assistant_tools::{self as tools, Reply, Tool};
 use crate::brain::registry::Role;
 use crate::brain::service::BrainService;
@@ -11,7 +14,7 @@ use crate::ghost::redact;
 use crate::protocol::{AssistantContext, AssistantState, CoreCommand, NativeEvent};
 use futures_util::StreamExt;
 use std::collections::{HashMap, VecDeque};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::sync::{mpsc, oneshot};
@@ -214,6 +217,13 @@ pub trait Host: Send + Sync + 'static {
     fn open_panel(&self, panel: &str);
     fn set_feature(&self, feature: &str, on: bool) -> Result<(), String>;
     fn pause(&self, how: &str) -> Result<(), String>;
+    /// BOB is paused: a watch does not read the window meanwhile (FA-20).
+    fn paused(&self) -> bool {
+        false
+    }
+    /// A short macOS notification with fixed text (never anything from the task). Only called when the panel is
+    /// closed; the host checks the user's opt-in.
+    fn notify(&self, _notice: Notice) {}
 }
 
 /// A host that does nothing (the simulator and tests that do not use tools).
@@ -241,6 +251,11 @@ struct Env {
     sink: Arc<dyn Sink>,
     host: Arc<dyn Host>,
     pending: Arc<Mutex<Pending>>,
+    /// The Wisp's panel is on screen (the helper says so).
+    panel_open: Arc<AtomicBool>,
+    /// The running background task, 0 for none. Only a task may notify.
+    job: Arc<AtomicU64>,
+    limits: Limits,
 }
 
 impl Env {
@@ -248,6 +263,13 @@ impl Env {
         self.pending
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Tell the user from outside the panel, when the panel is closed and `id` is the background task.
+    fn notify(&self, id: u64, notice: Notice) {
+        if self.job.load(Ordering::SeqCst) == id && !self.panel_open.load(Ordering::SeqCst) {
+            self.host.notify(notice);
+        }
     }
 }
 
@@ -261,6 +283,11 @@ enum Input {
     Voice(String),
     /// New chat.
     Reset,
+    /// The background task ended (finished, failed or stopped).
+    JobFinished {
+        id: u64,
+        result: Result<String, String>,
+    },
     Finished {
         id: u64,
         question: String,
@@ -295,6 +322,16 @@ pub fn spawn(
     sink: Arc<dyn Sink>,
     host: Arc<dyn Host>,
 ) -> AssistantHandle {
+    spawn_with(brains, context, sink, host, Limits::default())
+}
+
+pub fn spawn_with(
+    brains: Arc<BrainService>,
+    context: Arc<ContextHub>,
+    sink: Arc<dyn Sink>,
+    host: Arc<dyn Host>,
+    limits: Limits,
+) -> AssistantHandle {
     let (tx, rx) = mpsc::unbounded_channel();
     let engine = Engine {
         brains,
@@ -303,10 +340,14 @@ pub fn spawn(
             sink: sink.clone(),
             host,
             pending: Arc::default(),
+            panel_open: Arc::default(),
+            job: Arc::default(),
+            limits,
         },
         sink,
         tx: tx.clone(),
         task: None,
+        job: None,
         current: None,
         answers: VecDeque::new(),
         history: VecDeque::new(),
@@ -323,6 +364,8 @@ struct Engine {
     sink: Arc<dyn Sink>,
     tx: mpsc::UnboundedSender<Input>,
     task: Option<JoinHandle<()>>,
+    /// The background task (phase 4): one at a time, independent of the chat.
+    job: Option<(u64, JoinHandle<()>)>,
     /// The question being answered.
     current: Option<u64>,
     /// The finished answers of the last questions, by id (what Insert and Copy use), in memory only.
@@ -338,6 +381,26 @@ impl Engine {
                 Input::Native(NativeEvent::AssistantAsk { id, text, context }) => {
                     self.ask(id, text, context);
                 }
+                Input::Native(NativeEvent::AssistantTask { id, text, kind }) => {
+                    self.start_job(id, text, &kind);
+                }
+                Input::Native(NativeEvent::WispAction { kind, value }) if kind == "panel_state" => {
+                    self.env
+                        .panel_open
+                        .store(value.as_deref() == Some("open"), Ordering::SeqCst);
+                }
+                Input::JobFinished { id, result } => {
+                    if self.job.as_ref().map(|(job, _)| *job) == Some(id) {
+                        self.job = None;
+                        self.env.job.store(0, Ordering::SeqCst);
+                        if let Ok(text) = result {
+                            self.answers.push_back((id, text));
+                            while self.answers.len() > HISTORY_TURNS {
+                                self.answers.pop_front();
+                            }
+                        }
+                    }
+                }
                 Input::Native(NativeEvent::AssistantAction { id, kind }) => self.action(id, &kind),
                 Input::Native(NativeEvent::AssistantReadResult { id, call, text }) => {
                     if let Some(tx) = self.env.pending().reads.remove(&(id, call)) {
@@ -349,7 +412,10 @@ impl Engine {
                         let _ = tx.send(allow);
                     }
                 }
-                Input::Native(NativeEvent::Hello { .. }) => self.cancel(),
+                Input::Native(NativeEvent::Hello { .. }) => {
+                    self.cancel();
+                    self.cancel_job();
+                }
                 Input::Native(_) => {}
                 Input::Reset => {
                     self.cancel();
@@ -396,6 +462,16 @@ impl Engine {
         p.confirms.clear();
     }
 
+    fn cancel_job(&mut self) {
+        if let Some((id, t)) = self.job.take() {
+            t.abort();
+            self.env.job.store(0, Ordering::SeqCst);
+            let mut p = self.env.pending();
+            p.reads.retain(|(read, _), _| *read != id);
+            p.confirms.retain(|(ask, _), _| *ask != id);
+        }
+    }
+
     fn say(&self, id: u64, state: AssistantState, text: String) {
         self.sink
             .send(CoreCommand::AssistantAnswer { id, state, text });
@@ -440,9 +516,82 @@ impl Engine {
         }));
     }
 
+    /// Start the background task (phase 4): "task" or "watch". One at a time.
+    fn start_job(&mut self, id: u64, text: String, kind: &str) {
+        let text: String = text.trim().chars().take(jobs::MAX_TASK_CHARS).collect();
+        if text.is_empty() || !matches!(kind, "task" | "watch") {
+            self.say(
+                id,
+                AssistantState::Error,
+                "That is not a task BOB can run.".into(),
+            );
+            return;
+        }
+        if self.job.is_some() {
+            self.say(
+                id,
+                AssistantState::Error,
+                "A task is already running. Stop it first, or wait until it is done.".into(),
+            );
+            return;
+        }
+        self.say(id, AssistantState::Thinking, String::new());
+        self.env.job.store(id, Ordering::SeqCst);
+        let (brains, context, sink, tx, env) = (
+            self.brains.clone(),
+            self.context.clone(),
+            self.sink.clone(),
+            self.tx.clone(),
+            self.env.clone(),
+        );
+        let watch = kind == "watch";
+        let handle = tokio::spawn(async move {
+            let result = if watch {
+                jobs::run_watch(&brains, &env, id, &text).await
+            } else {
+                jobs::run_task(&brains, &context, &env, id, &text).await
+            };
+            match &result {
+                Ok((shown, _)) => {
+                    env.notify(
+                        id,
+                        if watch {
+                            Notice::WatchFound
+                        } else {
+                            Notice::Finished
+                        },
+                    );
+                    sink.send(CoreCommand::AssistantAnswer {
+                        id,
+                        state: AssistantState::Done,
+                        text: shown.clone(),
+                    });
+                }
+                Err(e) => {
+                    env.notify(id, Notice::Stopped);
+                    sink.send(CoreCommand::AssistantAnswer {
+                        id,
+                        state: AssistantState::Error,
+                        text: e.clone(),
+                    });
+                }
+            }
+            let _ = tx.send(Input::JobFinished {
+                id,
+                result: result.map(|(_, answer)| answer),
+            });
+        });
+        self.job = Some((id, handle));
+    }
+
     fn action(&mut self, id: u64, kind: &str) {
         match kind {
             "stop" => {
+                if self.job.as_ref().map(|(job, _)| *job) == Some(id) {
+                    self.cancel_job();
+                    self.say(id, AssistantState::Error, "Stopped.".into());
+                    return;
+                }
                 if self.current == Some(id) {
                     self.cancel();
                     self.say(id, AssistantState::Error, "Stopped.".into());
@@ -534,7 +683,7 @@ async fn run_ask(
         let (out, cut) = one_round(&brain, &req, env, id, &prefix, false).await?;
         return finish(&prefix, out, cut);
     }
-    run_with_tools(&brain, env, id, built, &prefix).await
+    run_with_tools(&brain, env, id, built, &prefix, tools::MAX_CALLS).await
 }
 
 /// The answer from the text a round produced.
@@ -614,6 +763,7 @@ async fn read_from_helper(env: &Env, id: u64, call: u32, what: &str) -> String {
 async fn confirm(env: &Env, id: u64, call: u32, ask: tools::Ask, warning: Option<String>) -> bool {
     let (tx, rx) = oneshot::channel();
     env.pending().confirms.insert((id, call), tx);
+    env.notify(id, Notice::NeedsAnswer);
     env.sink.send(CoreCommand::AssistantConfirm {
         id,
         call,
@@ -696,13 +846,14 @@ async fn run_with_tools(
     id: u64,
     built: Built,
     prefix: &str,
+    max_calls: u32,
 ) -> Result<(String, String), String> {
     let screen_allowed = brain.config.assistant_reads_screen();
     let mut results = String::new();
     let mut tainted = false;
     let mut calls = 0u32;
-    for round in 0..=tools::MAX_CALLS {
-        let last = round == tools::MAX_CALLS;
+    for round in 0..=max_calls {
+        let last = round == max_calls;
         let mut user = built.user.clone();
         if !results.is_empty() {
             user.insert_str(
@@ -921,6 +1072,9 @@ mod tests {
             sink,
             host: Arc::new(NoHost),
             pending: Arc::default(),
+            panel_open: Arc::default(),
+            job: Arc::default(),
+            limits: Limits::default(),
         }
     }
 
@@ -1465,20 +1619,30 @@ mod tests {
     // ---- tools (phase 3) ----
 
     #[derive(Default)]
-    struct RecordingHost(Mutex<Vec<String>>);
+    struct RecordingHost {
+        calls: Mutex<Vec<String>>,
+        paused: AtomicBool,
+        notices: Mutex<Vec<Notice>>,
+    }
     impl Host for RecordingHost {
+        fn paused(&self) -> bool {
+            self.paused.load(Ordering::SeqCst)
+        }
+        fn notify(&self, notice: Notice) {
+            self.notices.lock().unwrap().push(notice);
+        }
         fn open_panel(&self, panel: &str) {
-            self.0.lock().unwrap().push(format!("open {panel}"));
+            self.calls.lock().unwrap().push(format!("open {panel}"));
         }
         fn set_feature(&self, feature: &str, on: bool) -> Result<(), String> {
-            self.0
+            self.calls
                 .lock()
                 .unwrap()
                 .push(format!("feature {feature} {on}"));
             Ok(())
         }
         fn pause(&self, how: &str) -> Result<(), String> {
-            self.0.lock().unwrap().push(format!("pause {how}"));
+            self.calls.lock().unwrap().push(format!("pause {how}"));
             Ok(())
         }
     }
@@ -1491,6 +1655,40 @@ mod tests {
         replies: Vec<String>,
         tools_on: bool,
         allow: impl Fn(u32) -> bool + Send + 'static,
+    ) -> (AssistantHandle, Log, Arc<RecordingHost>, Seen) {
+        setup_with(
+            replies,
+            TestOpts {
+                tools_on,
+                ..TestOpts::default()
+            },
+            allow,
+            |what, _| format!("TEXT[{what}]"),
+        )
+        .await
+    }
+
+    struct TestOpts {
+        tools_on: bool,
+        screen: bool,
+        limits: Limits,
+    }
+    impl Default for TestOpts {
+        fn default() -> Self {
+            Self {
+                tools_on: true,
+                screen: true,
+                limits: Limits::default(),
+            }
+        }
+    }
+
+    /// `read(what, call)` is what the pretend helper answers to a read.
+    async fn setup_with(
+        replies: Vec<String>,
+        opts: TestOpts,
+        allow: impl Fn(u32) -> bool + Send + 'static,
+        read: impl Fn(&str, u32) -> String + Send + 'static,
     ) -> (AssistantHandle, Log, Arc<RecordingHost>, Seen) {
         let seen = Seen::default();
         let record = seen.clone();
@@ -1513,19 +1711,20 @@ mod tests {
             root.join("r"),
             Box::new(MemoryStore::default()),
         ));
-        let mut cfg = brain(&server.base, Some(true));
+        let mut cfg = brain(&server.base, Some(opts.screen));
         cfg.id = "chat".into();
         cfg.model = Some("m".into());
-        cfg.assistant_tools = Some(tools_on);
+        cfg.assistant_tools = Some(opts.tools_on);
         svc.upsert(cfg, None).await.unwrap();
         svc.set_role(Role::Selection, Some("chat")).await.unwrap();
         let rec = Arc::new(Recorder::default());
         let host = Arc::new(RecordingHost::default());
-        let h = spawn(
+        let h = spawn_with(
             svc,
             Arc::new(ContextHub::in_memory(Default::default(), "")),
             rec.clone(),
             host.clone(),
+            opts.limits,
         );
         std::mem::forget(server);
         let log: Log = Arc::default();
@@ -1538,7 +1737,7 @@ mod tests {
                             hh.native(NativeEvent::AssistantReadResult {
                                 id: *id,
                                 call: *call,
-                                text: format!("TEXT[{what}]"),
+                                text: read(what, *call),
                             })
                         }
                         CoreCommand::AssistantConfirm { id, call, .. } => {
@@ -1731,7 +1930,7 @@ mod tests {
         h.native(ask(1, "Delete everything", AssistantContext::default()));
         settle(400).await;
         assert!(
-            confirms(&log).is_empty() && copies(&log) == 0 && host.0.lock().unwrap().is_empty()
+            confirms(&log).is_empty() && copies(&log) == 0 && host.calls.lock().unwrap().is_empty()
         );
         assert!(seen.requests()[1].contains("there is no tool named"));
         assert_eq!(
@@ -1756,7 +1955,7 @@ mod tests {
         settle(600).await;
         // The second step (open_panel) was denied.
         assert_eq!(
-            *host.0.lock().unwrap(),
+            *host.calls.lock().unwrap(),
             vec!["feature ghost false".to_string(), "pause hour".to_string()]
         );
         assert_eq!(confirms(&log).len(), 3);
@@ -1782,8 +1981,306 @@ mod tests {
         settle(300).await;
         assert_eq!(final_answer(&log), Some((AssistantState::Done, reply)));
         assert!(
-            confirms(&log).is_empty() && copies(&log) == 0 && host.0.lock().unwrap().is_empty()
+            confirms(&log).is_empty() && copies(&log) == 0 && host.calls.lock().unwrap().is_empty()
         );
+    }
+
+    // ---- background tasks and watches (phase 4) ----
+
+    fn task(id: u64, text: &str, kind: &str) -> NativeEvent {
+        NativeEvent::AssistantTask {
+            id,
+            text: text.into(),
+            kind: kind.into(),
+        }
+    }
+    fn reads(log: &Log) -> usize {
+        log.lock()
+            .unwrap()
+            .iter()
+            .filter(|c| matches!(c, CoreCommand::AssistantRead { .. }))
+            .count()
+    }
+    fn quick(watch_every: u64) -> TestOpts {
+        TestOpts {
+            limits: Limits {
+                watch_every: Duration::from_millis(watch_every),
+                ..Limits::default()
+            },
+            ..TestOpts::default()
+        }
+    }
+
+    #[tokio::test]
+    async fn a_task_may_take_up_to_25_steps_and_no_more() {
+        let replies = vec![tool("read_selection", serde_json::json!({}))];
+        let (h, log, _host, seen) = setup_tools(replies, true, |_| true).await;
+        h.native(task(7, "Keep reading", "task"));
+        settle(2500).await;
+        let (state, text) = final_answer(&log).unwrap();
+        assert_eq!(state, AssistantState::Error);
+        assert!(text.contains("too many steps"), "{text}");
+        assert_eq!(
+            seen.requests().len() as u32,
+            Limits::default().task_steps + 1
+        );
+        assert_eq!(reads(&log), 25);
+    }
+
+    #[tokio::test]
+    async fn a_task_needs_tools_for_the_brain() {
+        let (h, log, _host, seen) = setup_tools(vec!["x".into()], false, |_| true).await;
+        h.native(task(7, "Do it", "task"));
+        settle(200).await;
+        let (state, text) = final_answer(&log).unwrap();
+        assert_eq!(state, AssistantState::Error);
+        assert!(text.contains("Turn on tools"), "{text}");
+        assert!(seen.requests().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_task_that_runs_too_long_is_stopped() {
+        let opts = TestOpts {
+            limits: Limits {
+                task_steps: 10_000,
+                task_time: Duration::from_millis(300),
+                ..Limits::default()
+            },
+            ..TestOpts::default()
+        };
+        let replies = vec![tool("read_selection", serde_json::json!({}))];
+        let (h, log, _host, _seen) =
+            setup_with(replies, opts, |_| true, |what, _| format!("TEXT[{what}]")).await;
+        h.native(task(7, "Never ends", "task"));
+        settle(1200).await;
+        let (state, text) = final_answer(&log).unwrap();
+        assert_eq!(state, AssistantState::Error);
+        assert!(text.contains("The task stopped after"), "{text}");
+    }
+
+    #[tokio::test]
+    async fn only_one_task_runs_at_a_time_and_stop_frees_the_slot() {
+        let opts = TestOpts {
+            limits: Limits {
+                task_steps: 10_000,
+                ..Limits::default()
+            },
+            ..TestOpts::default()
+        };
+        let replies = vec![tool("read_selection", serde_json::json!({}))];
+        let (h, log, _host, _seen) =
+            setup_with(replies, opts, |_| true, |what, _| format!("TEXT[{what}]")).await;
+        h.native(task(1, "First", "task"));
+        settle(100).await;
+        h.native(task(2, "Second", "task"));
+        settle(100).await;
+        let second: Vec<_> = answers_of(&log, 2);
+        assert!(
+            second
+                .iter()
+                .any(|(s, t)| *s == AssistantState::Error && t.contains("already running")),
+            "{second:?}"
+        );
+        h.native(NativeEvent::AssistantAction {
+            id: 1,
+            kind: "stop".into(),
+        });
+        settle(150).await;
+        let first = answers_of(&log, 1);
+        assert_eq!(
+            first.last(),
+            Some(&(AssistantState::Error, "Stopped.".to_string()))
+        );
+        let before = reads(&log);
+        settle(150).await;
+        assert_eq!(reads(&log), before, "a stopped task does nothing more");
+        h.native(task(3, "Third", "task"));
+        settle(100).await;
+        assert!(
+            !answers_of(&log, 3)
+                .iter()
+                .any(|(_, t)| t.contains("already running")),
+            "the slot is free after Stop"
+        );
+        h.native(NativeEvent::AssistantAction {
+            id: 3,
+            kind: "stop".into(),
+        });
+    }
+
+    fn answers_of(log: &Log, id: u64) -> Vec<(AssistantState, String)> {
+        log.lock()
+            .unwrap()
+            .iter()
+            .filter_map(|c| match c {
+                CoreCommand::AssistantAnswer { id: i, state, text } if *i == id => {
+                    Some((*state, text.clone()))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn a_watch_asks_the_brain_only_when_the_text_changed() {
+        // Looks: baseline, the same text, the same text, then new text.
+        let read = |_: &str, call: u32| {
+            if call < 4 {
+                "Build running on the main branch, 12 of 40 tests passed so far".to_string()
+            } else {
+                "Build finished successfully, deployment complete, all 40 tests passed".to_string()
+            }
+        };
+        let replies = vec!["NO".to_string(), "YES: The build finished.".to_string()];
+        let (h, log, _host, seen) = setup_with(replies, quick(15), |_| true, read).await;
+        h.native(task(5, "tell me when the build is done", "watch"));
+        settle(900).await;
+        let (state, text) = final_answer(&log).unwrap();
+        assert_eq!(
+            (state, text.as_str()),
+            (AssistantState::Done, "Found it: The build finished.")
+        );
+        assert_eq!(
+            seen.requests().len(),
+            2,
+            "unchanged looks must not reach the brain"
+        );
+        assert!(reads(&log) >= 4);
+        assert!(
+            confirms(&log).len() == 1,
+            "a watch asks once before it reads"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_watch_does_not_start_without_a_yes() {
+        let (h, log, _host, seen) = setup_with(
+            vec!["NO".into()],
+            quick(10),
+            |_| false,
+            |_, _| "text".into(),
+        )
+        .await;
+        h.native(task(5, "tell me when it changes", "watch"));
+        settle(300).await;
+        let (state, text) = final_answer(&log).unwrap();
+        assert_eq!(state, AssistantState::Error);
+        assert!(text.contains("Not watching"), "{text}");
+        assert_eq!(reads(&log), 0);
+        assert!(seen.requests().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_watch_waits_while_bob_is_paused_and_while_the_window_is_hidden() {
+        let hidden = Arc::new(AtomicBool::new(true));
+        let flag = hidden.clone();
+        let read = move |_: &str, _: u32| {
+            if flag.load(Ordering::SeqCst) {
+                jobs::WATCH_HIDDEN.to_string()
+            } else {
+                "Something new appeared in the window just now".to_string()
+            }
+        };
+        let (h, log, host, seen) = setup_with(vec!["NO".into()], quick(10), |_| true, read).await;
+        host.paused.store(true, Ordering::SeqCst);
+        h.native(task(5, "tell me when something appears", "watch"));
+        settle(300).await;
+        assert_eq!(reads(&log), 0, "paused: the window is not read");
+        host.paused.store(false, Ordering::SeqCst);
+        settle(300).await;
+        assert!(reads(&log) > 0);
+        assert!(
+            seen.requests().is_empty(),
+            "a hidden window never reaches the brain"
+        );
+        hidden.store(false, Ordering::SeqCst);
+        settle(300).await;
+        assert_eq!(seen.requests().len(), 1, "visible text is checked once");
+        h.native(NativeEvent::AssistantAction {
+            id: 5,
+            kind: "stop".into(),
+        });
+    }
+
+    #[tokio::test]
+    async fn a_watch_needs_a_brain_that_may_read_the_screen() {
+        let opts = TestOpts {
+            screen: false,
+            ..quick(10)
+        };
+        let (h, log, _host, _seen) =
+            setup_with(vec!["NO".into()], opts, |_| true, |_, _| "t".into()).await;
+        h.native(task(5, "watch", "watch"));
+        settle(200).await;
+        let (state, text) = final_answer(&log).unwrap();
+        assert_eq!(state, AssistantState::Error);
+        assert!(
+            text.contains("may not read text from your screen"),
+            "{text}"
+        );
+        assert_eq!(reads(&log), 0);
+    }
+
+    #[tokio::test]
+    async fn a_watch_stops_at_its_time_limit() {
+        let opts = TestOpts {
+            limits: Limits {
+                watch_time: Duration::from_millis(250),
+                watch_every: Duration::from_millis(20),
+                ..Limits::default()
+            },
+            ..TestOpts::default()
+        };
+        let (h, log, _host, _seen) = setup_with(
+            vec!["NO".into()],
+            opts,
+            |_| true,
+            |_, _| "same text here".into(),
+        )
+        .await;
+        h.native(task(5, "never happens", "watch"));
+        settle(700).await;
+        let (state, text) = final_answer(&log).unwrap();
+        assert_eq!(state, AssistantState::Error);
+        assert!(text.contains("Stopped watching"), "{text}");
+    }
+
+    #[tokio::test]
+    async fn notifications_only_when_the_panel_is_closed_and_with_fixed_text() {
+        for panel_open in [false, true] {
+            let replies = vec![
+                tool("copy_text", serde_json::json!({"text": "secret plan"})),
+                "All done.".into(),
+            ];
+            let (h, _log, host, _seen) = setup_tools(replies, true, |_| true).await;
+            if panel_open {
+                h.native(NativeEvent::WispAction {
+                    kind: "panel_state".into(),
+                    value: Some("open".into()),
+                });
+            }
+            h.native(task(9, "Copy my plan", "task"));
+            settle(500).await;
+            let notices = host.notices.lock().unwrap().clone();
+            if panel_open {
+                assert!(notices.is_empty(), "{notices:?}");
+            } else {
+                assert_eq!(notices, vec![Notice::NeedsAnswer, Notice::Finished]);
+                assert!(notices.iter().all(|n| !n.text().contains("secret")));
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_question_in_the_chat_never_notifies() {
+        let replies = vec![
+            tool("copy_text", serde_json::json!({"text": "x"})),
+            "ok".into(),
+        ];
+        let (h, _log, host, _seen) = setup_tools(replies, true, |_| true).await;
+        h.native(ask(1, "copy x", AssistantContext::default()));
+        settle(400).await;
+        assert!(host.notices.lock().unwrap().is_empty());
     }
 
     mod props {
@@ -1818,7 +2315,7 @@ mod tests {
                     h.native(ask(1, "go", AssistantContext::default()));
                     settle(900).await;
                     let allowed_effects = steps.iter().filter(|(k, d)| *d && *k < 4).count();
-                    let ran = copies(&log) + host.0.lock().unwrap().len();
+                    let ran = copies(&log) + host.calls.lock().unwrap().len();
                     prop_assert_eq!(ran, allowed_effects);
                     // Every step that can change something or read the screen was asked about.
                     prop_assert_eq!(confirms(&log).len(), steps.len().min(tools::MAX_CALLS as usize));

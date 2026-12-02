@@ -42,6 +42,9 @@
 {"type":"wisp_action","kind":"open_panel"}
 {"type":"assistant_ask","id":3,"text":"summarize this","context":{"app":"com.apple.mail","window_title":"Re: plan","selection":"Please send it.","field":"Draft text","screen":"Inbox"}}
 {"type":"assistant_ask","id":4,"text":"hello","context":{"app":""}}
+{"type":"assistant_task","id":500001,"text":"tell me when the build is done","kind":"watch"}
+{"type":"assistant_task","id":500002,"text":"list my windows","kind":"task"}
+{"type":"wisp_action","kind":"panel_state","value":"open"}
 {"type":"assistant_action","id":3,"kind":"insert"}
 {"type":"assistant_read_result","id":3,"call":1,"text":"Please send the report."}
 {"type":"assistant_confirmed","id":3,"call":2,"allow":false}

@@ -88,11 +88,23 @@ public struct WispAssistant: Codable, Equatable, Sendable {
     public var brain: String
     public var cloud: Bool
     public var screen: Bool
-    public init(ready: Bool = false, brain: String = "", cloud: Bool = false, screen: Bool = false) {
+    /// Tools are on for the brain, so tasks can run (phase 4).
+    public var tools: Bool
+    public init(ready: Bool = false, brain: String = "", cloud: Bool = false, screen: Bool = false, tools: Bool = false) {
         self.ready = ready
         self.brain = brain
         self.cloud = cloud
         self.screen = screen
+        self.tools = tools
+    }
+    private enum CodingKeys: String, CodingKey { case ready, brain, cloud, screen, tools }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        ready = try c.decode(Bool.self, forKey: .ready)
+        brain = try c.decode(String.self, forKey: .brain)
+        cloud = try c.decode(Bool.self, forKey: .cloud)
+        screen = try c.decode(Bool.self, forKey: .screen)
+        tools = try c.decodeIfPresent(Bool.self, forKey: .tools) ?? false
     }
 }
 /// What the user attached to a question (protocol v7, phase 2). `nil`: not attached. Never logged.
@@ -202,6 +214,8 @@ public enum NativeEvent: Equatable, Sendable {
     case wispAction(kind: String, value: String?)
     /// The user asked the assistant something with the context they attached (protocol v7, phase 2).
     case assistantAsk(id: Int, text: String, context: AssistantContext)
+    /// The user started a task ("task") or a watch ("watch") in the Tasks tab (phase 4).
+    case assistantTask(id: Int, text: String, kind: String)
     /// A button in the assistant's answer: "stop", "insert" or "copy".
     case assistantAction(id: Int, kind: String)
     /// What the helper read for an `assistant_read` (phase 3).
@@ -363,6 +377,10 @@ extension NativeEvent: Codable {
             self = .assistantAsk(id: try c.decode(Int.self, forKey: Keys("id")),
                                  text: try c.decode(String.self, forKey: Keys("text")),
                                  context: try c.decode(AssistantContext.self, forKey: Keys("context")))
+        case "assistant_task":
+            self = .assistantTask(id: try c.decode(Int.self, forKey: Keys("id")),
+                                  text: try c.decode(String.self, forKey: Keys("text")),
+                                  kind: try c.decode(String.self, forKey: Keys("kind")))
         case "assistant_action":
             self = .assistantAction(id: try c.decode(Int.self, forKey: Keys("id")),
                                     kind: try c.decode(String.self, forKey: Keys("kind")))
@@ -494,6 +512,11 @@ extension NativeEvent: Codable {
             try c.encode(id, forKey: Keys("id"))
             try c.encode(text, forKey: Keys("text"))
             try c.encode(context, forKey: Keys("context"))
+        case let .assistantTask(id, text, kind):
+            try c.encode("assistant_task", forKey: Keys("type"))
+            try c.encode(id, forKey: Keys("id"))
+            try c.encode(text, forKey: Keys("text"))
+            try c.encode(kind, forKey: Keys("kind"))
         case let .assistantAction(id, kind):
             try c.encode("assistant_action", forKey: Keys("type"))
             try c.encode(id, forKey: Keys("id"))

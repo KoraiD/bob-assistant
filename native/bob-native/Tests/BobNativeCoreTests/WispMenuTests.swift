@@ -77,7 +77,7 @@ struct WispMenuTests {
     @Test func theTabsAreAskAndControls() {
         let (model, _) = recorded()
         #expect(model.tab == .ask)
-        #expect(WispMenuModel.Tab.allCases.map(\.rawValue) == ["Ask", "Controls"])
+        #expect(WispMenuModel.Tab.allCases.map(\.rawValue) == ["Ask", "Tasks", "Controls"])
     }
 }
 

@@ -13,6 +13,7 @@ export interface WispSettings {
   voice_function: VoiceFunction;
   hide_for_sharing: boolean;
   hide_when_paused: boolean;
+  notify_tasks: boolean;
   hotkey: HotkeySetting | null;
   positions: WispPosition[];
 }

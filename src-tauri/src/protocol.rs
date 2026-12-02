@@ -136,6 +136,9 @@ pub struct WispAssistant {
     pub cloud: bool,
     /// The screen text chip may be used with this brain.
     pub screen: bool,
+    /// Tools are on for this brain, so the Tasks tab can run tasks (phase 4).
+    #[serde(default)]
+    pub tools: bool,
 }
 /// What the user attached to a question, gathered by the helper (protocol v7, phase 2). A field that is `None`
 /// was not attached. Never logged.
@@ -333,6 +336,14 @@ pub enum NativeEvent {
         id: u64,
         text: String,
         context: AssistantContext,
+    },
+    /// The user started a task in the Wisp's Tasks tab (protocol v7, phase 4). `kind` is "task" (do this, with
+    /// tools, up to 25 steps and 10 minutes) or "watch" (tell me when the window the user was in shows what `text`
+    /// says). Never logged.
+    AssistantTask {
+        id: u64,
+        text: String,
+        kind: String,
     },
     /// A button in the assistant's answer: "stop", "insert" or "copy" (protocol v7, phase 2).
     AssistantAction {
@@ -879,6 +890,12 @@ impl fmt::Debug for NativeEvent {
                 .field("id", id)
                 .field("text", &chars(text))
                 .field("context", context)
+                .finish(),
+            NativeEvent::AssistantTask { id, text, kind } => f
+                .debug_struct("AssistantTask")
+                .field("id", id)
+                .field("text", &chars(text))
+                .field("kind", kind)
                 .finish(),
             NativeEvent::AssistantAction { id, kind } => f
                 .debug_struct("AssistantAction")

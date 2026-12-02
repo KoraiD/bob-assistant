@@ -67,6 +67,10 @@ pub struct WispSettings {
     pub hide_for_sharing: bool,
     /// Hide the Wisp while BOB is paused (FA-6).
     pub hide_when_paused: bool,
+    /// A macOS notification when a task needs an answer or is done while the panel is closed (FA-19). Off by
+    /// default. The notification never carries text from the task.
+    #[serde(default)]
+    pub notify_tasks: bool,
     /// Opens or closes the Wisp's panel. A missing field means Control+Option+Space; `null` means off.
     pub hotkey: Option<HotkeySetting>,
     pub positions: Vec<WispPosition>,
@@ -87,6 +91,7 @@ impl Default for WispSettings {
             voice_function: VoiceFunction::default(),
             hide_for_sharing: false,
             hide_when_paused: false,
+            notify_tasks: false,
             hotkey: Some(default_hotkey()),
             positions: Vec::new(),
         }
@@ -330,6 +335,40 @@ impl crate::assistant::Host for AppHost {
         Ok(())
     }
 
+    fn paused(&self) -> bool {
+        use tauri::Manager;
+        self.0
+            .try_state::<Arc<crate::pause::Pause>>()
+            .is_some_and(|p| p.is_paused())
+    }
+
+    fn notify(&self, notice: crate::assistant::Notice) {
+        use tauri::Manager;
+        if !self
+            .0
+            .try_state::<WispHandle>()
+            .is_some_and(|w| w.settings().notify_tasks)
+        {
+            return;
+        }
+        // Fixed text only, by absolute path: nothing from the task reaches the script.
+        let script = format!(
+            "display notification \"{}\" with title \"BOB\"",
+            notice.text()
+        );
+        if let Ok(mut child) = std::process::Command::new("/usr/bin/osascript")
+            .args(["-e", &script])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+        {
+            std::thread::spawn(move || {
+                let _ = child.wait();
+            });
+        }
+    }
+
     fn pause(&self, how: &str) -> Result<(), String> {
         use crate::pause::PauseFor;
         match how {
@@ -375,6 +414,7 @@ pub async fn assistant_info(app: &tauri::AppHandle) -> WispAssistant {
             ready: true,
             cloud: b.is_cloud() && b.kind != crate::brain::ProviderKind::Builtin,
             screen: b.assistant_reads_screen(),
+            tools: b.assistant_uses_tools(),
             brain: b.name,
         },
         _ => WispAssistant::default(),
@@ -411,9 +451,16 @@ pub fn on_native(app: &tauri::AppHandle, event: &crate::protocol::NativeEvent) {
         }
         // Questions for the assistant and the buttons under its answer.
         E::AssistantAsk { .. }
+        | E::AssistantTask { .. }
         | E::AssistantAction { .. }
         | E::AssistantReadResult { .. }
         | E::AssistantConfirmed { .. } => {
+            if let Some(a) = app.try_state::<crate::assistant::AssistantHandle>() {
+                a.native(event.clone());
+            }
+        }
+        // Whether the panel is open decides if a task may notify (phase 4).
+        E::WispAction { kind, .. } if kind == "panel_state" => {
             if let Some(a) = app.try_state::<crate::assistant::AssistantHandle>() {
                 a.native(event.clone());
             }

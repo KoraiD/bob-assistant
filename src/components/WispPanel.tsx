@@ -78,6 +78,11 @@ export function WispPanel({ go }: { go?: (panel: "brains" | "settings") => void 
               <Button onClick={() => void wispApi.resetPosition().then(setWisp).catch((e) => setError(String(e)))}>Reset position</Button>
             </Row>
           </Group>
+          <Group title="Tasks">
+            <Row title="Notify me when I am not looking" detail="A macOS notification with fixed text (never the content of the task) when a task needs your answer or is done while the panel is closed. Tasks and watches run from the Tasks tab of the panel and need tools switched on for the brain in Brains.">
+              <Toggle label="Tell me when a task needs me or is done" on={wisp.notify_tasks} onChange={(v) => void save({ ...wisp, notify_tasks: v })} />
+            </Row>
+          </Group>
           <Group title="Asking BOB">
             <Row title="Which brain answers" detail="The brain you chose for Selection Actions. Answers from a cloud brain are labeled in the panel.">
               {go && <Button onClick={() => go("brains")}>Open Brains</Button>}

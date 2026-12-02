@@ -148,6 +148,18 @@ public enum AssistantReader {
     }
 }
 
+/// The rules of a watch (FA-20) that need no system calls.
+public enum WatchGuard {
+    /// What the helper answers when the watched window may not be read now. The core skips that look.
+    public static let hidden = "[window not visible]"
+    /// May the watched app's window be read now? Never for a quiet app or BOB, and only while the app has a window
+    /// on screen (a minimized or closed window, or another Space, is not read).
+    public static func mayRead(bundle: String?, pid: pid_t, exclude: Set<String>, own: Set<String>,
+                               onScreen: [pid_t]) -> Bool {
+        guard let bundle, !exclude.contains(bundle), !own.contains(bundle) else { return false }
+        return onScreen.contains(pid)
+    }
+}
 /// The open windows as one text for the assistant ("Mail — Re: plan"), when it asks for the window list.
 public enum WindowLister {
     public static let maxLines = 20

@@ -312,6 +312,10 @@ public final class HelperRuntime: @unchecked Sendable {
             self?.wispAsk(id: id, question: question, chips: chips, target: target)
             self?.updateWispTask()
         }
+        wispMenu.model.onTask = { [weak self] id, text, kind, target in
+            self?.wispTask(id: id, text: text, kind: kind, target: target)
+            self?.updateWispTask()
+        }
         wispMenu.model.sendConfirm = { [weak self] id, call, allow in
             try? self?.client?.send(NativeEvent.assistantConfirmed(id: id, call: call, allow: allow))
             self?.updateWispTask()
@@ -495,10 +499,10 @@ public final class HelperRuntime: @unchecked Sendable {
         let model = wispMenu.model
         if model.pendingConfirm {
             wisp.setTask(.attention)
-        } else if model.busy {
+        } else if model.working {
             wisp.setTask(.working)
         } else if model.unseen {
-            wisp.setTask(model.current?.state == .error ? .failed : .ready)
+            wisp.setTask(model.unseenFailed ? .failed : .ready)
         } else {
             wisp.setTask(.none)
         }
@@ -530,6 +534,45 @@ public final class HelperRuntime: @unchecked Sendable {
         }
     }
 
+    /// The window a watch looks at: the app the user was in when they started it.
+    private var watchPid: pid_t?
+
+    /// Start a task or a watch from the Tasks tab (phase 4). A watch needs the window it was started from, Screen
+    /// Recording, and an app that is not quiet.
+    private func wispTask(id: Int, text: String, kind: String, target: AssistantTarget) {
+        if kind == "watch" {
+            guard target.pid != 0, !screen.policy.exclude.contains(target.app) else {
+                wispMenu.model.failTask(id: id, "BOB cannot watch this window. Open the Wisp from the window you want to watch.")
+                return
+            }
+            guard ScreenContext.permitted else {
+                ScreenContext.requestPermission()
+                wispMenu.model.failTask(id: id, "Allow Screen Recording for BOB in System Settings > Privacy & Security, "
+                    + "then start the watch again. Nothing was read.")
+                return
+            }
+            watchPid = target.pid
+        }
+        try? client?.send(NativeEvent.assistantTask(id: id, text: text, kind: kind))
+    }
+
+    /// The watched window's text, or `WatchGuard.hidden` when it may not be read right now.
+    private func readWatch(reply: @escaping (String) -> Void) {
+        let exclude = screen.policy.exclude
+        guard let pid = watchPid, ScreenContext.permitted else { return reply(WatchGuard.hidden) }
+        let onScreen = (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+            as? [[String: Any]] ?? []).compactMap { window -> pid_t? in
+                (window[kCGWindowLayer as String] as? Int) == 0 ? (window[kCGWindowOwnerPID as String] as? Int).map(pid_t.init) : nil
+            }
+        let bundle = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier
+        guard WatchGuard.mayRead(bundle: bundle, pid: pid, exclude: exclude, own: ScreenContext.ownBundleIds,
+                                 onScreen: onScreen) else { return reply(WatchGuard.hidden) }
+        Task.detached(priority: .utility) {
+            let text = (try? await ScreenContext.assistantCapture(scope: .activeWindow, pid: pid, exclude: exclude)) ?? ""
+            DispatchQueue.main.async { reply(text.isEmpty ? WatchGuard.hidden : text) }
+        }
+    }
+
     /// The assistant asked to read something (phase 3). Selection, field text and window title come from a fresh
     /// Accessibility read; screen text and the window list were already allowed by the user in the panel.
     private func wispRead(id: Int, call: Int, what: String) {
@@ -543,6 +586,8 @@ public final class HelperRuntime: @unchecked Sendable {
             reply((what == "selection" ? target.selection : what == "field" ? target.field : target.windowTitle) ?? "")
         case "window_list":
             reply(WindowLister.read(exclude: exclude))
+        case "watch":
+            readWatch(reply: reply)
         case "this_window", "all_windows":
             guard ScreenContext.permitted else {
                 ScreenContext.requestPermission()

@@ -89,6 +89,7 @@ pub fn route(event: &NativeEvent, paused: bool) -> Route {
             E::WispMoved { .. }
                 | E::WispAction { .. }
                 | E::AssistantAsk { .. }
+                | E::AssistantTask { .. }
                 | E::AssistantAction { .. }
                 | E::AssistantReadResult { .. }
                 | E::AssistantConfirmed { .. }
@@ -145,6 +146,11 @@ mod tests {
                 id: 1,
                 text: "q".into(),
                 context: AssistantContext::default(),
+            },
+            NativeEvent::AssistantTask {
+                id: 1,
+                text: "t".into(),
+                kind: "task".into(),
             },
             NativeEvent::AssistantAction {
                 id: 1,
