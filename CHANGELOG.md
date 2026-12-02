@@ -4,6 +4,8 @@ All notable changes to BOB. The format follows [Keep a Changelog](https://keepac
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+## [0.5.0-beta.5] - 2026-12-02
+A beta with the Wisp: an optional floating ghost with a panel, an assistant, tools and background tasks. It is off until you turn it on in Settings > Wisp.
 ### Added
 - The Wisp, an optional floating ghost (Settings > Wisp, off by default). It stays above your apps on every
   Space, can be dragged to a screen edge, and opens a panel with switches for Ghost Text, Selection Actions and
