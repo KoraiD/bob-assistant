@@ -257,6 +257,21 @@ pub fn first_json_object(text: &str) -> Option<&str> {
     None
 }
 
+/// A tool call after some prose ("OK, I will do that. {"tool": ...}"): the first JSON object with a string `tool`.
+fn embedded_call(text: &str) -> Option<Value> {
+    for (i, _) in text.match_indices('{') {
+        let Some(obj) = first_json_object(&text[i..]) else {
+            continue;
+        };
+        if let Ok(v) = serde_json::from_str::<Value>(obj) {
+            if v.get("tool").is_some_and(Value::is_string) {
+                return Some(v);
+            }
+        }
+    }
+    None
+}
+
 /// Read a reply: plain text is the answer; a JSON object with `tool` is a call; `{"answer": "..."}` is an answer.
 pub fn parse_reply(text: &str) -> Reply {
     let t = text.trim();
@@ -266,7 +281,10 @@ pub fn parse_reply(text: &str) -> Reply {
         .map(|r| r.trim_end_matches("```").trim())
         .unwrap_or(t);
     if !unfenced.starts_with('{') {
-        return Reply::Answer(t.to_string());
+        return match embedded_call(t) {
+            Some(call) => Reply::Tool(call),
+            None => Reply::Answer(t.to_string()),
+        };
     }
     let Some(obj) = first_json_object(unfenced) else {
         return Reply::Invalid("the JSON object is not complete".into());
@@ -316,6 +334,23 @@ Tools:\n\
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_call_after_prose_is_still_a_call() {
+        let r = super::parse_reply(
+            "OK, I will copy it. {\"tool\": \"copy_text\", \"args\": {\"text\": \"hello\"}}",
+        );
+        assert!(matches!(r, super::Reply::Tool(_)));
+        let r =
+            super::parse_reply("Sure:\n```json\n{\"tool\": \"read_selection\", \"args\": {}}\n```");
+        assert!(matches!(r, super::Reply::Tool(_)));
+    }
+
+    #[test]
+    fn prose_with_other_braces_stays_an_answer() {
+        let r = super::parse_reply("Use {x: 1} or {\"tool\": 5} here.");
+        assert!(matches!(r, super::Reply::Answer(_)));
+    }
+
     use super::*;
     use serde_json::json;
 

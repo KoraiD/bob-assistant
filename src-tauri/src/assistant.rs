@@ -576,7 +576,9 @@ async fn one_round(
             cut = true;
             break;
         }
-        let held = hold_json && matches!(out.trim_start().chars().next(), Some('{' | '`'));
+        let held = hold_json
+            && (matches!(out.trim_start().chars().next(), Some('{' | '`'))
+                || out.contains("\"tool\""));
         if !held && last.elapsed() >= UPDATE_EVERY {
             last = Instant::now();
             env.sink.send(CoreCommand::AssistantAnswer {
