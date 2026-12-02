@@ -26,12 +26,19 @@ All notable changes to BOB. The format follows [Keep a Changelog](https://keepac
   the ghost shows a turning ring while it works and a dot when the answer is ready. Nothing is typed without your click. Screen text is off unless you attach it, and a cloud
   brain only gets it if you allow that for the brain (Brains). With the dictation key set to "Ask BOB" you can
   ask by voice. A cloud brain never gets anything that looks like a password or key.
+- Tasks that keep running, in the new Tasks tab of the Wisp's panel (needs tools on for the brain). "Do this" works on a job
+  with tools for up to 25 steps or 10 minutes; "Watch this window" reads the window you started it from about every
+  15 seconds on this Mac and asks the brain only when the text changed, until it shows what you described (it stops after
+  30 minutes). One runs at a time, with Stop. A watch asks once before it starts, skips looks while BOB is paused or the
+  window is hidden, and never reads a quiet app. The ghost shows the ring while it works and a dot when it needs you or
+  is done. An optional macOS notification (Settings > Wisp, off by default) says so with fixed text when the panel is
+  closed.
 - Two optional models in Brains > Built-in models (marked experimental, Apache-2.0, SHA-256 verified): Qwen3.5 4B and
   Gemma 4 E4B. Gemma 4 E4B picked the right first tool step in 12 of 12 test cases (the default model: 6 of 12).
   They are also more likely to follow instructions hidden in text you attach, so the default stays the small model
   ([docs/PERFORMANCE.md](docs/PERFORMANCE.md)). Thinking is off for the built-in server and on only for the assistant's
   tool steps.
-- docs/WISP.md: how the Wisp works, a safety analysis (15 threats, each with the tests that check it) and how to test it.
+- docs/WISP.md: how the Wisp works, a safety analysis (19 threats, each with the tests that check it) and how to test it.
 ### Changed
 - The window no longer scrolls as a whole: the side menu and the page scroll on their own, so in a small window the BOB
   name no longer slides under the window buttons.

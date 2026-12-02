@@ -201,3 +201,8 @@ Not yet run on a real Mac; record the results here.
 | `make test-bench ARGS="--wisp --minutes 20 --seed 7201"`: findings per 1000 keys unchanged | |
 | Ask BOB with "All windows" on a screen with several apps open: the answer names the front window first; time from the question to the first word (note it) | |
 | Ask BOB with BOB's own window in front: it reads the app behind, not nothing | |
+| Tasks tab: start "Do this" with tools on, close the panel, the ghost shows the ring, then the dot when it is done; Stop ends it | |
+| Tasks tab: "Watch this window" on a page that changes (a build log): Allow card first, the match is found, the ghost shows the dot | |
+| A watch while the window is minimized, on another Space, or BOB is paused: nothing is read (Activity: no new "screen" reads) | |
+| A watch across sleep and wake: it carries on, or ends with a plain message, and never reads while the Mac sleeps | |
+| Settings > Wisp > "Notify me when I am not looking": a notification appears with fixed text when the panel is closed; none while it is open (macOS may ask once to allow notifications from Script Editor) | |

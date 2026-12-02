@@ -91,6 +91,15 @@ three minutes it counts as no. After the assistant has read from your screen or 
 warning, because that text may have steered the model. Text it reads is treated as data, never as instructions.
 At most eight steps per question. A cloud brain never gets a result that looks like a password or key. Each step is
 recorded as a number and whether it changes something and whether you allowed it, never the text.
+**Tasks (Tasks tab, needs tools on for the brain).** "Do this" is a question with tools that may take up to 25 steps or
+10 minutes; every rule above applies to each step, and one task runs at a time. "Watch this window" reads the text of the
+window you opened the Wisp from, on this Mac, about every 15 seconds, and sends it to the brain only when at least three
+words are new; it needs a brain that may read your screen, asks you once first, and looks only while BOB is not paused and
+the window is on screen. It ends when it finds what you described, after 30 minutes, when you press Stop, or when BOB
+quits. Quiet apps and BOB are never read. A cloud brain never gets a look that seems to hold a password or key. Nothing
+is saved: the list of tasks is in memory. If you turn on notifications (Settings > Wisp, off by default), BOB shows a
+macOS notification with fixed text (such as "A task is done.") when the panel is closed. The text of a task never goes into
+a notification, a log or the activity list; the activity list records the kind, sizes and the brain only.
 With the Wisp on and the dictation key set to "Edit selection", what you say is an instruction for the selected
 text and goes to your Selection Actions brain, as a voice edit always did.
 ## Update check

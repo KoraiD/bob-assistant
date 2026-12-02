@@ -53,7 +53,8 @@ text, or ask BOB. It reads nothing until you ask and attach something, and nothi
 With **tools** switched on for a brain (off by default, Brains page) the assistant can also copy or type text, open a
 BOB page, switch a feature or pause BOB, but every change, and every read of your screen, waits for your Allow with
 the exact action shown. A larger model works better for this; Gemma 4 E4B and Qwen3.5 4B are offered as optional
-downloads. How it works, what could go wrong and how each risk is tested: [docs/WISP.md](docs/WISP.md).
+downloads. The Tasks tab runs a job in the background (up to 25 steps, 10 minutes) or watches a window and tells you when it shows
+what you described, optionally with a macOS notification. How it works, what could go wrong and how each risk is tested: [docs/WISP.md](docs/WISP.md).
 ### Personalize, Shortcuts and AI agents
 
 Tell BOB who you are and how you write (a Markdown profile), choose what it may see, and change or disable any

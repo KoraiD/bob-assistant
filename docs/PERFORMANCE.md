@@ -559,3 +559,21 @@ brain answers. On the built-in brain it always reported "neither completions nor
 2 tokens, the server ends them at the limit, and BOB counted the cut as a failure. Reproduced with the real model
 (`builtin_connection_test_with_a_real_model`, failed in 30 ms), fixed by treating a cut at the limit as a working answer;
 the same test now passes on all four models, and a unit test covers the cut for the llama.cpp and OpenAI-style dialects.
+
+## Wisp watch soak (phase 4, 2026-12-02)
+**Question.** Does a watch at its real pace keep the brain quiet when nothing changes, and does it grow or burn CPU?
+**Method.** `SOAK_SECONDS=600 cargo test --lib watch_soak -- --ignored --nocapture` (`src-tauri/src/assistant.rs`). A
+scripted brain that always says NO, a pretend helper whose text changes every 10th look (a few new words each time),
+the real 15 s pace, a 60 s pause in the middle (BOB paused), a 10-minute limit. Measured with `ps` on the test process.
+
+| What | Result |
+|---|---|
+| Looks in 600 s with a 60 s pause | 36 (40 expected without the pause) |
+| Brain requests | 4 (the first look and three changes), not 36 |
+| Resident memory, start to end | 17.1 MB to 19.5 MB (the first look allocates; no growth to speak of) |
+| End of the watch | "Stopped watching after 10 minutes. It never matched." as designed |
+| CPU time of the test process over 14 minutes | 13.6 s, which is the harness: the pretend helper polls every 3 ms and a test HTTP server runs in the same process. It is an upper bound, not BOB's idle cost |
+
+**Not measured here.** Idle CPU of the real app with the ghost shown (budget FA-23, under 1%) and the screen-capture
+and recognition cost of a real look need the app on a Mac; they stay owner checks in `docs/COMPATIBILITY.md`, with
+sleep and wake, because a test process cannot sleep the machine.

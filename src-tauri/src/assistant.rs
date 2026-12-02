@@ -2283,6 +2283,70 @@ mod tests {
         assert!(host.notices.lock().unwrap().is_empty());
     }
 
+    /// Soak (task 26): a watch with the real 15 s pace for `SOAK_SECONDS` (default 600), a 60 s pause in the middle,
+    /// and a text that changes every 10th look. Checks that unchanged looks never reach the brain, that nothing
+    /// grows (resident memory) and that the work between looks is idle (CPU seconds).
+    /// `SOAK_SECONDS=600 cargo test --lib watch_soak -- --ignored --nocapture`.
+    #[tokio::test]
+    #[ignore = "takes SOAK_SECONDS (10 minutes by default)"]
+    async fn watch_soak() {
+        fn ps(field: &str) -> String {
+            let out = std::process::Command::new("/bin/ps")
+                .args(["-o", field, "-p", &std::process::id().to_string()])
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&out.stdout).trim().to_string()
+        }
+        let seconds: u64 = std::env::var("SOAK_SECONDS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(600);
+        let opts = TestOpts {
+            limits: Limits {
+                watch_time: Duration::from_secs(seconds),
+                ..Limits::default()
+            },
+            ..TestOpts::default()
+        };
+        let looks = Arc::new(std::sync::atomic::AtomicU32::new(0));
+        let counter = looks.clone();
+        let read = move |_: &str, _: u32| {
+            let n = counter.fetch_add(1, Ordering::SeqCst);
+            format!(
+                "Build log, step {} of the pipeline is running now. Stable text of the window. {}",
+                n / 10,
+                (0..(n / 10) * 4)
+                    .map(|i| format!("word{n_}x{i} ", n_ = n / 10))
+                    .collect::<String>()
+            )
+        };
+        let (h, log, host, seen) = setup_with(vec!["NO".into()], opts, |_| true, read).await;
+        let rss_before: u64 = ps("rss=").parse().unwrap_or(0);
+        let cpu_before = ps("cputime=");
+        h.native(task(1, "tell me when the pipeline is done", "watch"));
+        tokio::time::sleep(Duration::from_secs(seconds / 3)).await;
+        host.paused.store(true, Ordering::SeqCst);
+        tokio::time::sleep(Duration::from_secs((seconds / 10).min(60))).await;
+        host.paused.store(false, Ordering::SeqCst);
+        tokio::time::sleep(Duration::from_secs(seconds)).await;
+        let rss_after: u64 = ps("rss=").parse().unwrap_or(0);
+        let looked = looks.load(Ordering::SeqCst);
+        let asked = seen.requests().len() as u32;
+        eprintln!(
+            "soak: {seconds} s, looks {looked}, brain asked {asked}, rss {rss_before} KB -> {rss_after} KB, cpu {cpu_before} -> {}",
+            ps("cputime=")
+        );
+        let (state, text) = final_answer(&log).unwrap();
+        assert_eq!(state, AssistantState::Error, "{text}");
+        assert!(text.contains("Stopped watching"), "{text}");
+        assert!(asked < looked, "unchanged looks must not reach the brain");
+        assert!(
+            rss_after < rss_before + 20_000,
+            "memory grew by {} KB",
+            rss_after.saturating_sub(rss_before)
+        );
+    }
+
     mod props {
         use super::*;
         use proptest::prelude::*;

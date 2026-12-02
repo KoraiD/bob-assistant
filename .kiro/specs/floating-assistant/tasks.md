@@ -34,7 +34,7 @@ design.md ("Owner decisions").
 - [x] 21. `WindowList` in the helper and the read-only tools (_FA-16_)
 - [x] 22. Tool benchmark: 50 tasks including 20 injections; gate and results in docs/PERFORMANCE.md
 ## Phase 4: Jobs
-- [ ] 23. Background job runner with step and time limits and Stop (_FA-19_)
-- [ ] 24. Watch tasks: local text diff, 15 s minimum interval, pause-aware (_FA-20_)
-- [ ] 25. Ghost progress and attention states, notifications on completion (_FA-5, FA-19_)
-- [ ] 26. Soak test: a 10-minute job and a watch task with sleep and wake, no leaks (_FA-19, FA-20, FA-23_)
+- [x] 23. Background job runner with step and time limits and Stop (_FA-19_) (`assistant/jobs.rs`, Tasks tab)
+- [x] 24. Watch tasks: local text diff, 15 s minimum interval, pause-aware (_FA-20_)
+- [x] 25. Ghost progress and attention states, notifications on completion (_FA-5, FA-19_)
+- [~] 26. Soak test: a 10-minute watch with a pause, no leaks (`watch_soak`, numbers in docs/PERFORMANCE.md); sleep and wake and idle CPU stay owner checks (_FA-19, FA-20, FA-23_)
