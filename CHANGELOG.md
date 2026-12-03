@@ -4,6 +4,8 @@ All notable changes to BOB. The format follows [Keep a Changelog](https://keepac
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+## [0.5.0-beta.6] - 2026-12-03
+A beta that lets you remove downloaded models and fixes Wisp questions that could stay stuck.
 ### Added
 - Remove a downloaded model: a Remove button (with a short confirmation) on every downloaded model in Brains and on the
   speech models in Voice Dictation. Removing the model that is in use says what stops (BOB's own brain, or dictation)

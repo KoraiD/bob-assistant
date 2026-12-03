@@ -1,6 +1,6 @@
 [package]
 name = "bob"
-version = "0.5.0-beta.5"
+version = "0.5.0-beta.6"
 description = "BOB (Bring Your Own Brain): a privacy-first macOS assistant powered by any model."
 authors = ["BOB contributors"]
 license = "MIT"
