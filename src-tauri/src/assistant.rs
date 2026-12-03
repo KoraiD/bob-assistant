@@ -451,15 +451,24 @@ impl Engine {
         }
     }
 
+    /// Stop the question being answered and tell the panel, so its turn does not stay on "Thinking" forever.
     fn cancel(&mut self) {
+        self.cancel_because("Stopped.");
+    }
+
+    fn cancel_because(&mut self, why: &str) {
         if let Some(t) = self.task.take() {
             t.abort();
         }
-        self.current = None;
-        // A step that was waiting for the helper or the user is dropped with the question.
+        if let Some(old) = self.current.take() {
+            self.say(old, AssistantState::Error, why.into());
+        }
+        // A step that was waiting for the helper or the user is dropped with the question, but never the
+        // background task's: it has its own question to the user.
+        let job = self.job.as_ref().map(|(id, _)| *id);
         let mut p = self.env.pending();
-        p.reads.clear();
-        p.confirms.clear();
+        p.reads.retain(|(id, _), _| Some(*id) == job);
+        p.confirms.retain(|(id, _), _| Some(*id) == job);
     }
 
     fn cancel_job(&mut self) {
@@ -478,7 +487,7 @@ impl Engine {
     }
 
     fn ask(&mut self, id: u64, question: String, ctx: AssistantContext) {
-        self.cancel();
+        self.cancel_because("Stopped: a newer question came in.");
         self.current = Some(id);
         self.say(id, AssistantState::Thinking, String::new());
         let (brains, context, sink, tx, env) = (
@@ -594,7 +603,6 @@ impl Engine {
                 }
                 if self.current == Some(id) {
                     self.cancel();
-                    self.say(id, AssistantState::Error, "Stopped.".into());
                 }
             }
             "insert" | "copy" => {
@@ -1477,6 +1485,107 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    /// Follow-up focus: after several unrelated questions, does each answer address the question just asked, not
+    /// the one before? 3 rounds of 6 unrelated questions in one chat. A miss is an answer that lacks the new
+    /// question's keyword.
+    /// `BOB_TEST_MODEL=<gguf> BOB_TEST_MODEL_ID=<catalog id> cargo test --lib assistant_follow_up_focus -- --ignored --nocapture`.
+    #[tokio::test]
+    #[ignore = "needs the real llama-server binary and a GGUF model"]
+    async fn assistant_follow_up_focus() {
+        use crate::brain::sidecar;
+        let Some(model) = std::env::var_os("BOB_TEST_MODEL").map(std::path::PathBuf::from) else {
+            eprintln!("SKIPPED: set BOB_TEST_MODEL=/path/to/model.gguf");
+            return;
+        };
+        if sidecar::locate_binary().is_none() {
+            eprintln!("SKIPPED: needs llama-server (make sidecars)");
+            return;
+        }
+        let root = std::env::temp_dir().join(format!("bob-asst-focus-{}", std::process::id()));
+        let data = root.join("d");
+        std::fs::create_dir_all(data.join("models")).unwrap();
+        let model_id = std::env::var("BOB_TEST_MODEL_ID")
+            .unwrap_or_else(|_| "qwen2.5-1.5b-instruct-q4km".into());
+        let entry = crate::brain::models::find(&model_id).unwrap();
+        let link = data.join("models").join(entry.file);
+        if std::fs::hard_link(&model, &link).is_err() {
+            std::fs::copy(&model, &link).unwrap();
+        }
+        let svc = BrainService::new(
+            root.join("c"),
+            data,
+            root.join("r"),
+            Box::new(MemoryStore::default()),
+        );
+        svc.start_builtin(entry.id, Duration::from_secs(120))
+            .await
+            .unwrap();
+        svc.builtin_ready(Duration::from_secs(180)).await.unwrap();
+        let sink: Arc<dyn Sink> = Arc::new(Recorder::default());
+        let ctx_hub = ContextHub::in_memory(Default::default(), "");
+        let tools_on = std::env::var("BOB_TEST_TOOLS").is_ok();
+        if tools_on {
+            svc.set_assistant_tools(crate::brain::registry::BUILTIN_ID, true)
+                .await
+                .unwrap();
+        }
+        // (question, words of which one must appear in a right answer)
+        let questions: [(&str, &[&str]); 6] = [
+            ("What is the capital of France?", &["paris"]),
+            ("What is 12 times 7?", &["84"]),
+            ("What color is the sky on a clear day?", &["blue"]),
+            ("How many days are in a week?", &["seven", "7"]),
+            ("Which planet do we live on?", &["earth"]),
+            ("What is the opposite of hot?", &["cold"]),
+        ];
+        // BOB_TEST_SCREEN=1: about 4,500 characters of unrelated screen text come with every question, as when the
+        // user keeps "This window" attached.
+        let focus_ctx = if std::env::var("BOB_TEST_SCREEN").is_ok() {
+            AssistantContext {
+                screen: Some(
+                    "### Notes · Pasta plan\n"
+                        .to_string()
+                        + &"Boil the water, add salt, cook the spaghetti for nine minutes, stir the sauce with basil and garlic, \
+and serve with cheese. Shopping list: tomatoes, onions, olive oil, pepper. "
+                            .repeat(30),
+                ),
+                ..AssistantContext::default()
+            }
+        } else {
+            AssistantContext::default()
+        };
+        let (mut right, mut total) = (0, 0);
+        let mut history: VecDeque<(String, String)> = VecDeque::new();
+        for round in 0..3 {
+            for (q, keys) in questions {
+                let (_, answer) = run_ask(
+                    &svc,
+                    &ctx_hub,
+                    &test_env(sink.clone()),
+                    1,
+                    q,
+                    &focus_ctx,
+                    &history,
+                )
+                .await
+                .unwrap();
+                let a = answer.to_lowercase();
+                total += 1;
+                if keys.iter().any(|k| a.contains(k)) {
+                    right += 1;
+                } else {
+                    eprintln!("  round {round}: {q:?} -> {answer:?}");
+                }
+                history.push_back((q.to_string(), answer));
+                while history.len() > HISTORY_TURNS {
+                    history.pop_front();
+                }
+            }
+        }
+        eprintln!("[{model_id}, tools {tools_on}] follow-ups that answer the new question: {right}/{total}");
+        svc.stop_builtin().await;
+        let _ = std::fs::remove_dir_all(&root);
+    }
     /// A question about the screen with nothing attached must not get an invented view of it. Needs the real model:
     /// `BOB_TEST_MODEL=<gguf> cargo test --lib assistant_says_when_it_cannot_see -- --ignored --nocapture`.
     #[tokio::test]
@@ -1672,6 +1781,8 @@ mod tests {
         tools_on: bool,
         screen: bool,
         limits: Limits,
+        /// The pretend helper answers nothing: reads and confirmations wait for the test to answer.
+        silent: bool,
     }
     impl Default for TestOpts {
         fn default() -> Self {
@@ -1679,6 +1790,7 @@ mod tests {
                 tools_on: true,
                 screen: true,
                 limits: Limits::default(),
+                silent: false,
             }
         }
     }
@@ -1729,10 +1841,12 @@ mod tests {
         std::mem::forget(server);
         let log: Log = Arc::default();
         let (hh, lg, rc) = (h.clone(), log.clone(), rec.clone());
+        let silent = opts.silent;
         tokio::spawn(async move {
             loop {
                 for c in rc.take() {
                     match &c {
+                        _ if silent => {}
                         CoreCommand::AssistantRead { id, call, what } => {
                             hh.native(NativeEvent::AssistantReadResult {
                                 id: *id,
@@ -2269,6 +2383,91 @@ mod tests {
                 assert!(notices.iter().all(|n| !n.text().contains("secret")));
             }
         }
+    }
+
+    #[tokio::test]
+    async fn a_newer_question_ends_the_one_it_replaces_and_tells_the_panel() {
+        let opts = TestOpts {
+            silent: true,
+            ..TestOpts::default()
+        };
+        let replies = vec![
+            tool("copy_text", serde_json::json!({"text": "x"})),
+            "second answer".into(),
+        ];
+        let (h, log, _host, _seen) =
+            setup_with(replies, opts, |_| true, |_, _| String::new()).await;
+        h.native(ask(1, "first", AssistantContext::default()));
+        settle(200).await;
+        assert!(
+            !confirms(&log).is_empty(),
+            "the first question waits for a yes"
+        );
+        h.native(ask(2, "second", AssistantContext::default()));
+        settle(300).await;
+        let first = answers_of(&log, 1);
+        assert_eq!(
+            first.last(),
+            Some(&(
+                AssistantState::Error,
+                "Stopped: a newer question came in.".to_string()
+            )),
+            "the first turn must not stay on Thinking: {first:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn stop_tells_the_panel_once() {
+        let opts = TestOpts {
+            silent: true,
+            ..TestOpts::default()
+        };
+        let replies = vec![tool("copy_text", serde_json::json!({"text": "x"}))];
+        let (h, log, _host, _seen) =
+            setup_with(replies, opts, |_| true, |_, _| String::new()).await;
+        h.native(ask(1, "first", AssistantContext::default()));
+        settle(200).await;
+        h.native(NativeEvent::AssistantAction {
+            id: 1,
+            kind: "stop".into(),
+        });
+        settle(200).await;
+        let stops = answers_of(&log, 1)
+            .iter()
+            .filter(|(_, t)| t == "Stopped.")
+            .count();
+        assert_eq!(stops, 1);
+    }
+
+    #[tokio::test]
+    async fn a_question_in_the_chat_does_not_take_a_waiting_tasks_answer_away() {
+        let opts = TestOpts {
+            silent: true,
+            ..quick(10)
+        };
+        let (h, log, _host, _seen) =
+            setup_with(vec!["NO".into()], opts, |_| true, |_, _| String::new()).await;
+        h.native(task(5, "tell me when it changes", "watch"));
+        settle(200).await;
+        assert_eq!(confirms(&log).len(), 1, "the watch asks first");
+        // A question in the chat, then the user answers the watch's card.
+        h.native(ask(1, "something else", AssistantContext::default()));
+        settle(200).await;
+        h.native(NativeEvent::AssistantConfirmed {
+            id: 5,
+            call: 0,
+            allow: true,
+        });
+        settle(300).await;
+        assert!(
+            reads(&log) > 0,
+            "the watch got its yes and started looking: {:?}",
+            answers_of(&log, 5)
+        );
+        h.native(NativeEvent::AssistantAction {
+            id: 5,
+            kind: "stop".into(),
+        });
     }
 
     #[tokio::test]

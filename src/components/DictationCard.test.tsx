@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { vi } from "vitest";
 import { dictationSummary, type DictationView } from "../lib/dictation";
@@ -68,6 +68,14 @@ describe("DictationCard", () => {
     });
   });
 
+  it("removes the speech model that is in use after a warning", async () => {
+    render(<DictationCard />);
+    const row = await screen.findByTestId("speech-whisper-large-v3-turbo-q5");
+    await userEvent.click(within(row).getByRole("button", { name: /^Remove/ }));
+    expect(row).toHaveTextContent("Dictation stops until you download a speech model");
+    await userEvent.click(within(row).getByRole("button", { name: /^Confirm removing/ }));
+    expect(invoke).toHaveBeenCalledWith("model_remove", { id: "whisper-large-v3-turbo-q5" });
+  });
   it("edits vocabulary, replacements, tap-to-toggle and the idle unload", async () => {
     render(<DictationCard />);
     await userEvent.click(await screen.findByText("Vocabulary"));

@@ -290,6 +290,45 @@ pub async fn model_cancel(brains: State<'_, Brains>, id: String) -> Result<(), S
     Ok(())
 }
 
+/// Delete a downloaded model (language or speech) from this Mac. The model can be downloaded again later.
+#[tauri::command]
+pub async fn model_remove(
+    app: AppHandle,
+    brains: State<'_, Brains>,
+    id: String,
+) -> Result<(), String> {
+    let speech = crate::brain::models::find_speech(&id).is_some();
+    let removed = brains.remove_model(&id).await.map_err(|e| e.to_string())?;
+    crate::audit::record(
+        "model.removed",
+        serde_json::json!({ "model": id, "removed": removed }),
+    );
+    // Dictation unloads a speech model whose file is gone.
+    if speech {
+        push_dictation(&app);
+    }
+    changed(&app);
+    Ok(())
+}
+
+/// Show the folder with every downloaded model in Finder.
+#[tauri::command]
+pub async fn models_open_folder(brains: State<'_, Brains>) -> Result<(), String> {
+    let dir = brains
+        .ensure_models_dir()
+        .map_err(|e| format!("cannot create the models folder: {e}"))?;
+    // By absolute path; the folder is BOB's own, never text from a model or a web page.
+    std::process::Command::new("/usr/bin/open")
+        .arg(dir)
+        .spawn()
+        .map(|mut child| {
+            std::thread::spawn(move || {
+                let _ = child.wait();
+            });
+        })
+        .map_err(|e| format!("cannot open the folder: {e}"))
+}
+
 /// Start (or switch) the built-in brain's model. Returns when it is ready or failed.
 #[tauri::command]
 pub async fn builtin_start(

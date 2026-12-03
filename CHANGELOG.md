@@ -4,6 +4,16 @@ All notable changes to BOB. The format follows [Keep a Changelog](https://keepac
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Added
+- Remove a downloaded model: a Remove button (with a short confirmation) on every downloaded model in Brains and on the
+  speech models in Voice Dictation. Removing the model that is in use says what stops (BOB's own brain, or dictation)
+  and does it; the model can be downloaded again. An unfinished download of it goes too. Settings > Models has
+  "Open models folder", which shows the one folder that holds every downloaded model in Finder.
+### Fixed
+- A question in the Wisp's panel could stay on "Thinking" for good when a newer question replaced it (for example a
+  spoken one), which also kept you from asking again. The panel is now told the question was stopped.
+- Asking in the chat, or starting a new chat, while a background task waited for your Allow dropped that answer,
+  which counted as "no". A task's questions are now kept apart from the chat's.
 ## [0.5.0-beta.5] - 2026-12-02
 A beta with the Wisp: an optional floating ghost with a panel, an assistant, tools and background tasks. It is off until you turn it on in Settings > Wisp.
 ### Added

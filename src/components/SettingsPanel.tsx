@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { isTauri } from "../lib/appInfo";
+import { api } from "../lib/brains";
 import {
   auditLabel,
   generalApi,
@@ -122,6 +123,11 @@ export function SettingsPanel({ build, theme, onTheme, onTour }: { build: string
           <span style={muted}>
             <kbd>⌘1</kbd> to <kbd>⌘9</kbd> · <kbd>⌘,</kbd>
           </span>
+        </Row>
+      </Group>
+      <Group title="Models" footer="Language and speech models share one folder. Remove a single model in Brains or in Voice Dictation.">
+        <Row title="Downloaded models" detail="Open the folder that holds every model BOB downloaded, for example to see how much space they use.">
+          <Button onClick={() => void api.openModelsFolder().catch(() => undefined)}>Open models folder</Button>
         </Row>
       </Group>
       <Group title="Help">

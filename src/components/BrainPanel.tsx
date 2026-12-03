@@ -24,6 +24,7 @@ import {
   type TokenEvent,
 } from "../lib/brains";
 
+import { RemoveModel } from "./RemoveModel";
 const muted = { color: "var(--text-muted)" };
 
 function Chip({ children, tone = "accent" }: { children: React.ReactNode; tone?: "accent" | "pumpkin" | "muted" }) {
@@ -126,6 +127,15 @@ function ModelCatalog({ models, snapshot, refresh }: { models: ModelInfo[]; snap
                   <Button primary disabled={starting !== null} onClick={() => start(m.id)}>
                     {starting === m.id ? "Waking up..." : "Use"}
                   </Button>
+                )}
+                {m.installed && !downloading && (
+                  <RemoveModel
+                    id={m.id}
+                    name={m.name}
+                    inUse={m.active ? "BOB's own brain stops until you pick a model." : undefined}
+                    onRemoved={refresh}
+                    onError={setError}
+                  />
                 )}
               </div>
             </li>

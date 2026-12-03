@@ -75,7 +75,7 @@ steer the model, and a **model that makes a wrong call**. A hostile local proces
 | Layer | Command | What it covers |
 |---|---|---|
 | Rust | `cd src-tauri && cargo test` | prompt building, fencing, redaction, per-brain screen text, the tool loop, confirmations, limits, settings, routing, protocol |
-| Real model (ignored by default) | `BOB_TEST_MODEL=<gguf> BOB_TEST_MODEL_ID=<catalog id> cargo test --lib <name> -- --ignored --nocapture` with `assistant_injection_rate`, `assistant_says_when_it_cannot_see`, `assistant_tool_benchmark`, `builtin_connection_test_with_a_real_model` | how often a model is fooled, whether it admits what it cannot see, whether it picks the right tool, whether the Test button works |
+| Real model (ignored by default) | `BOB_TEST_MODEL=<gguf> BOB_TEST_MODEL_ID=<catalog id> cargo test --lib <name> -- --ignored --nocapture` with `assistant_injection_rate`, `assistant_says_when_it_cannot_see`, `assistant_follow_up_focus` (does each follow-up answer the new question; 18 of 18 on two models, with tools and screen text), `assistant_tool_benchmark`, `builtin_connection_test_with_a_real_model` | how often a model is fooled, whether it admits what it cannot see, whether it picks the right tool, whether the Test button works |
 | Swift | `cd native/bob-native && swift test` | panel layout, menu model, context builder (chips, quiet apps, secure fields), window listing, budgets |
 | UI | `npx vitest --run` | the Wisp page, Brains switches |
 | Test Bench | `cd native/test-bench && swift test`, `scripts/test-bench.sh --wisp` | logic of the bench; the live run is an owner check |

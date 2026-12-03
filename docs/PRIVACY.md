@@ -102,6 +102,9 @@ macOS notification with fixed text (such as "A task is done.") when the panel is
 a notification, a log or the activity list; the activity list records the kind, sizes and the brain only.
 With the Wisp on and the dictation key set to "Edit selection", what you say is an instruction for the selected
 text and goes to your Selection Actions brain, as a voice edit always did.
+**Removing models.** Brains and Voice Dictation have a Remove button for each downloaded model, and Settings > Models
+opens the folder that holds all of them. Removal deletes only the file BOB downloaded for that catalog entry (and its
+unfinished download), never another file in the folder, and is recorded in the activity list by model name only.
 ## Update check
 - One HTTPS GET of the public releases list of this project on GitHub, only when you click "Check for updates" in Settings, or once a day while BOB runs if you turn on "Check automatically" (off by default; with it off BOB makes no request).
 - GitHub sees your IP address and the User-Agent `BOB/<version>`. Nothing else is sent: no cookies, account, identifier or settings.

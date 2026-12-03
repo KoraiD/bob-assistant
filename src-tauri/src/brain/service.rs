@@ -36,6 +36,8 @@ pub enum ServiceError {
     ModelDamaged(String),
     #[error("the built-in brain is not running (choose a model in the Brain panel)")]
     BuiltinNotRunning,
+    #[error("the file of model {0} could not be removed: {1}")]
+    RemoveFailed(String, String),
 }
 
 /// Catalog entry plus local install state, for the UI.
@@ -342,6 +344,34 @@ impl BrainService {
             .collect()
     }
 
+    /// Delete a downloaded catalog model (language or speech) and its unfinished download. Only a catalog file
+    /// can be named, never a path. A language model that the built-in brain is running stops the brain first;
+    /// a running download of it is cancelled. Returns whether a file was removed.
+    pub async fn remove_model(&self, id: &str) -> Result<bool, ServiceError> {
+        let entry = models::find_any(id).ok_or_else(|| ServiceError::UnknownModel(id.into()))?;
+        self.cancel_download(id).await;
+        if self.builtin_model.lock().await.as_deref() == Some(entry.id) {
+            self.stop_builtin().await;
+            *self.builtin_model.lock().await = None;
+        }
+        let path = models::installed_path(&self.models_dir, entry);
+        let mut removed = false;
+        for file in [models::partial_path(&path), path] {
+            match std::fs::remove_file(&file) {
+                Ok(()) => removed = true,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => return Err(ServiceError::RemoveFailed(entry.id.into(), e.to_string())),
+            }
+        }
+        Ok(removed)
+    }
+
+    /// The folder that holds every downloaded model (created if it does not exist yet).
+    pub fn ensure_models_dir(&self) -> std::io::Result<&std::path::Path> {
+        std::fs::create_dir_all(&self.models_dir)?;
+        Ok(&self.models_dir)
+    }
+
     /// Download a catalog model (language or speech). Only one download per model runs at a time.
     pub async fn download(
         &self,
@@ -586,6 +616,47 @@ mod tests {
         svc.stop_builtin().await;
         let _ = std::fs::remove_dir_all(&root);
     }
+    #[tokio::test]
+    async fn a_downloaded_model_can_be_removed_with_its_unfinished_download() {
+        let (svc, root) = service("remove");
+        for id in ["qwen3-4b-instruct-2507-q4km", "whisper-base"] {
+            let Some(entry) = models::find_any(id) else {
+                continue;
+            };
+            let path = models::installed_path(svc.models_dir(), entry);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, b"model").unwrap();
+            std::fs::write(models::partial_path(&path), b"half").unwrap();
+            let other = svc.models_dir().join("notes.txt");
+            std::fs::write(&other, b"mine").unwrap();
+            assert!(svc.remove_model(id).await.unwrap());
+            assert!(!path.exists() && !models::partial_path(&path).exists());
+            assert!(other.exists(), "only the catalog file goes");
+            assert!(
+                !svc.remove_model(id).await.unwrap(),
+                "nothing left to remove is not an error"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn only_catalog_models_can_be_removed_never_a_path() {
+        let (svc, root) = service("remove-guard");
+        std::fs::create_dir_all(svc.models_dir()).unwrap();
+        let precious = svc.models_dir().join("precious.txt");
+        std::fs::write(&precious, b"x").unwrap();
+        for id in ["precious.txt", "../precious.txt", "", "/etc/hosts"] {
+            assert_eq!(
+                svc.remove_model(id).await.err(),
+                Some(ServiceError::UnknownModel(id.into()))
+            );
+        }
+        assert!(precious.exists());
+        assert!(svc.ensure_models_dir().unwrap().is_dir());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     #[tokio::test]
     async fn the_builtin_brain_needs_a_running_sidecar() {
         let (svc, root) = service("builtin");

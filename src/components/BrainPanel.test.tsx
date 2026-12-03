@@ -90,6 +90,24 @@ describe("BrainPanel", () => {
     expect(screen.getByTestId("model-qwen2.5-1.5b-instruct-q4km")).toHaveTextContent("in use");
   });
 
+  it("removes a downloaded model only after a confirmation, and offers no removal for one that is not downloaded", async () => {
+    render(<BrainPanel />);
+    const active = await screen.findByTestId("model-qwen2.5-1.5b-instruct-q4km");
+    expect(within(screen.getByTestId("model-qwen3-4b")).queryByRole("button", { name: /^Remove/ })).toBeNull();
+    await userEvent.click(within(active).getByRole("button", { name: /^Remove/ }));
+    expect(invoke).not.toHaveBeenCalledWith("model_remove", expect.anything());
+    expect(active).toHaveTextContent("BOB's own brain stops until you pick a model");
+    await userEvent.click(within(active).getByRole("button", { name: /^Confirm removing/ }));
+    expect(invoke).toHaveBeenCalledWith("model_remove", { id: "qwen2.5-1.5b-instruct-q4km" });
+  });
+  it("keeps the model when the user changes their mind", async () => {
+    render(<BrainPanel />);
+    const active = await screen.findByTestId("model-qwen2.5-1.5b-instruct-q4km");
+    await userEvent.click(within(active).getByRole("button", { name: /^Remove/ }));
+    await userEvent.click(within(active).getByRole("button", { name: "Keep" }));
+    expect(invoke).not.toHaveBeenCalledWith("model_remove", expect.anything());
+    expect(within(active).getByRole("button", { name: /^Remove/ })).toBeInTheDocument();
+  });
   it("only offers ghost-capable brains for Ghost Text", async () => {
     render(<BrainPanel />);
     const ghost = await screen.findByLabelText("Ghost Text brain");

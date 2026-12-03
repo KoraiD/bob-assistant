@@ -504,6 +504,8 @@ pub fn run() {
             commands::models_list,
             commands::model_download,
             commands::model_cancel,
+            commands::model_remove,
+            commands::models_open_folder,
             commands::builtin_start,
             commands::builtin_stop,
             commands::ghost_status,

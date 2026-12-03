@@ -17,6 +17,7 @@ import {
 import { hotkeyPreset } from "../lib/selection";
 import { formatHotkey } from "../lib/shortcuts";
 import { useTauriEvent } from "../lib/useTauriEvent";
+import { RemoveModel } from "./RemoveModel";
 import { Button, Group, Row, Toggle } from "./ui";
 
 const muted = { color: "var(--text-muted)" } as const;
@@ -164,8 +165,17 @@ export function DictationCard() {
                   </div>
                 </div>
                 {m.installed ? (
-                  <span className="shrink-0 text-xs" style={muted}>
-                    {chosen && st.model_loaded ? "loaded" : "installed"}
+                  <span className="flex shrink-0 items-center gap-2">
+                    <span className="text-xs" style={muted}>
+                      {chosen && st.model_loaded ? "loaded" : "installed"}
+                    </span>
+                    <RemoveModel
+                      id={m.id}
+                      name={m.name}
+                      inUse={chosen ? "Dictation stops until you download a speech model." : undefined}
+                      onRemoved={() => void refresh()}
+                      onError={setError}
+                    />
                   </span>
                 ) : downloading ? (
                   <span className="flex shrink-0 items-center gap-2 text-xs">

@@ -140,6 +140,13 @@ pub fn models_dir(app_data: &Path) -> PathBuf {
 pub fn installed_path(dir: &Path, m: &ModelEntry) -> PathBuf {
     dir.join(m.file)
 }
+/// Where an unfinished download of `dest` waits (`model.gguf.part`).
+pub fn partial_path(dest: &Path) -> PathBuf {
+    dest.with_extension(format!(
+        "{}.part",
+        dest.extension().and_then(|e| e.to_str()).unwrap_or("bin")
+    ))
+}
 
 /// A download that receives nothing for this long fails (it can be resumed) (code review BR-02).
 pub const STALL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
@@ -219,10 +226,7 @@ pub async fn download(
     if let Some(dir) = dest.parent() {
         tokio::fs::create_dir_all(dir).await.map_err(io)?;
     }
-    let part = dest.with_extension(format!(
-        "{}.part",
-        dest.extension().and_then(|e| e.to_str()).unwrap_or("bin")
-    ));
+    let part = partial_path(dest);
 
     let mut hasher = Sha256::new();
     let mut have = hash_existing(&part, &mut hasher).await?;

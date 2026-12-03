@@ -79,6 +79,11 @@ describe("SettingsPanel", () => {
     expect(await screen.findByTestId("mcp-snippet")).toHaveTextContent("/Applications/BOB.app/Contents/MacOS/bob-mcp");
   });
 
+  it("opens the folder that holds every downloaded model", async () => {
+    render(panel());
+    await userEvent.click(await screen.findByRole("button", { name: "Open models folder" }));
+    expect(invoke).toHaveBeenCalledWith("models_open_folder");
+  });
   it("has a Shortcuts section listing the shortcuts", async () => {
     render(panel());
     expect(await screen.findByText("Accept next word")).toBeInTheDocument();
